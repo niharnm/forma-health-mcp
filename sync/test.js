@@ -1,0 +1,221 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
+import { hash, secret } from "./auth.js";
+import { handle } from "./worker.js";
+const origin = "https://forma.example.org";
+const date = "2026-12-23";
+function setup() {
+  const sqlite = new DatabaseSync(":memory:");
+  sqlite.exec(
+    readFileSync(new URL("./drizzle/0000_forma.sql", import.meta.url), "utf8"),
+  );
+  const db = {
+    prepare(sql) {
+      const stmt = sqlite.prepare(sql);
+      return {
+        bind(...params) {
+          return {
+            first: () => stmt.get(...params),
+            all: () => ({ results: stmt.all(...params) }),
+            run: () => ({ meta: stmt.run(...params) }),
+          };
+        },
+      };
+    },
+    batch: (list) => list.map((x) => x.run()),
+  };
+  const send = async (path, body, owner, key) => {
+    const headers = { origin };
+    if (owner) headers["oai-authenticated-user-id"] = owner;
+    if (key) headers.authorization = "Bearer " + key;
+    if (body && !(body instanceof URLSearchParams)) {
+      headers["Content-Type"] = "application/json";
+      body = JSON.stringify(body);
+    }
+    return handle(
+      new Request(origin + path, {
+        method: body ? "POST" : "GET",
+        body,
+        headers,
+      }),
+      db,
+    );
+  };
+  const action = (owner, tool, args) =>
+    send("/api/action", { tool, args }, owner);
+  const rpc = (token, method = "tools/list", params = {}) =>
+    send("/api/mcp", { jsonrpc: "2.0", method, id: 1, params }, null, token);
+  return { send, action, rpc, db };
+}
+test("Sync keeps accounts separate, rejects wrong permissions, hides private records and revokes access", async () => {
+  const { send, action, rpc } = setup();
+  assert.equal((await action(null, "dashboard", { date })).status, 401);
+  async function grant(user, scope) {
+    return (
+      await (
+        await action(user, "grant", { name: "Test", scopes: [scope] })
+      ).json()
+    ).token;
+  }
+  const write = await grant("a", "write_log"),
+    read = await grant("a", "read"),
+    other = await grant("b", "read");
+  assert.equal((await rpc(write)).status, 403);
+  assert.equal(
+    (await send("/ingest", { date, steps: 1234 }, null, read)).status,
+    403,
+  );
+  assert.equal(
+    (
+      await send(
+        "/ingest",
+        { format: "forma-device-v1", rows: [] },
+        null,
+        write,
+      )
+    ).status,
+    400,
+  );
+  const upload = () =>
+    send(
+      "/ingest",
+      {
+        date,
+        steps: 1234,
+        workouts: [
+          { name: "Run", time: "08:00", date, minutes: 15, sport: "Running" },
+        ],
+      },
+      null,
+      write,
+    );
+  assert.equal((await (await upload()).json()).imported, 2);
+  assert.equal((await (await upload()).json()).imported, 0);
+  assert.equal(
+    (await action("a", "save_note", { date, name: "PRIVATE", time: "07:00" }))
+      .status,
+    200,
+  );
+  const dashboard = await (await action("a", "dashboard", { date })).json();
+  assert.equal(dashboard.items.length, 3);
+  assert.equal(
+    dashboard.agents.find((a) => a.scopes === "write_log").latest_date,
+    date,
+  );
+  const day = async (key) =>
+    (
+      await rpc(key, "tools/call", { name: "get_day", arguments: { date } })
+    ).text();
+  assert.match(await day(read), /1234/);
+  assert.doesNotMatch(await day(read), /PRIVATE/);
+  assert.doesNotMatch(await day(other), /1234/);
+  assert.equal((await (await rpc(read)).json()).result.tools.length, 6);
+  assert.equal(
+    (await (await rpc(read, "tools/call", { name: "get_memory" })).json())
+      .result.isError,
+    true,
+  );
+  await action("b", "revoke", {
+    id: dashboard.agents.find((a) => a.scopes === "read").id,
+  });
+  assert.equal((await rpc(read)).status, 200);
+  await action("a", "clear", {});
+  assert.equal((await rpc(read)).status, 401);
+  assert.equal((await upload()).status, 401);
+  assert.equal((await rpc(other)).status, 200);
+});
+test("Delegated consent is account-bound and uses single-use codes and rotating tokens", async () => {
+  const { send, rpc } = setup();
+  const redirect_uri = "https://example.org/callback",
+    code_verifier = secret();
+  const { client_id } = await (
+    await send("/register", {
+      redirect_uris: [redirect_uri],
+      token_endpoint_auth_method: "none",
+    })
+  ).json();
+  const query = new URLSearchParams({
+    client_id,
+    redirect_uri,
+    state: "roundtrip",
+    response_type: "code",
+    code_challenge_method: "S256",
+    code_challenge: await hash(code_verifier),
+    scope: "read",
+    resource: origin + "/api/mcp",
+  });
+  async function consent(owner) {
+    const form = await (await send("/authorize?" + query, null, "a")).text();
+    const id = form.match(/name="id" type="hidden" value="([^"]+)"/)[1];
+    return send("/consent", new URLSearchParams({ id }), owner);
+  }
+  assert.equal((await consent("b")).status, 400);
+  const target = new URL((await consent("a")).headers.get("location"));
+  assert.equal(target.searchParams.get("state"), "roundtrip");
+  const exchange = () =>
+    send(
+      "/token",
+      new URLSearchParams({
+        client_id,
+        grant_type: "authorization_code",
+        code: target.searchParams.get("code"),
+        code_verifier,
+        redirect_uri,
+      }),
+    );
+  const t = await (await exchange()).json();
+  assert.ok(t.access_token);
+  assert.equal((await exchange()).status, 400);
+  assert.equal((await rpc(t.access_token)).status, 200);
+  const refresh = () =>
+    send(
+      "/token",
+      new URLSearchParams({
+        client_id,
+        grant_type: "refresh_token",
+        refresh_token: t.refresh_token,
+      }),
+    );
+  const next = await (await refresh()).json();
+  assert.equal((await refresh()).status, 400);
+  assert.equal((await rpc(t.access_token)).status, 401);
+  assert.equal((await rpc(next.access_token)).status, 200);
+});
+
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+test("Official MCP SDK can retrieve a Shortcut upload using a separate read token", async () => {
+  const { action, send, db } = setup();
+  const token = async (scope) =>
+    (
+      await (
+        await action("runner", "grant", { name: scope, scopes: [scope] })
+      ).json()
+    ).token;
+  const write = await token("write_log"),
+    read = await token("read");
+  await send("/ingest", { date, steps: 8471 }, null, write);
+  const client = new Client({ name: "test-client", version: "1.0" });
+  const transport = new StreamableHTTPClientTransport(
+    new URL(origin + "/api/mcp"),
+    {
+      requestInit: { headers: { Authorization: "Bearer " + read } },
+      fetch: (input, init) => handle(new Request(input, init), db),
+    },
+  );
+  await client.connect(transport);
+  try {
+    const tools = (await client.listTools()).tools;
+    assert.equal(tools.length, 6);
+    assert.ok(tools.every((t) => t.annotations.readOnlyHint));
+    const result = await client.callTool({
+      name: "get_coach_brief",
+      arguments: { date },
+    });
+    assert.match(result.content[0].text, /steps 8471/);
+  } finally {
+    await client.close();
+  }
+});
