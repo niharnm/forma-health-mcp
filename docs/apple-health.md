@@ -1,5 +1,7 @@
 # Apple Health → Forma with Shortcuts
 
+**Using Forma Sync?** [Follow the hosted setup guide](sync.md). The steps below are for a self-hosted installation.
+
 Start with one metric. Your iPhone must run the shortcut and approve Health access. Forma cannot pull data directly from iCloud.
 
 1. Open your Forma dashboard in Safari. If you started on a computer, generate a code there under Settings → Link a browser and enter it on the phone. Check that the same log appears.

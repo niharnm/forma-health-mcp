@@ -33,4 +33,4 @@ The importer accepts the [daily JSON format with optional workouts](apple-health
 
 ## Share with an assistant
 
-Choose **Coach brief**, review the last seven days and copy the text into your preferred chat. The web app doesn't automatically send records to assistants. A separate [self-hosted server](../README.md#self-host) supports live OAuth, MCP and [Shortcut POST requests](apple-health.md). The public Pages URL is only for the device edition. The two editions have separate data stores.
+Choose **Coach brief**, review the last seven days and copy the text into your preferred chat. The web app doesn't automatically send records to assistants. For automatic Shortcut uploads and live AI connections, [sign in to Forma Sync](sync.md). You can transfer a backup once. The offline app and hosted dashboard use separate data stores.

@@ -1,0 +1,48 @@
+# Forma Sync · hosted beta
+
+[Open Forma Sync](https://forma-health-sync.roamingbluff64.chatgpt.site/) · [Privacy](https://forma-health-sync.roamingbluff64.chatgpt.site/privacy)
+
+Sign in with ChatGPT on the dashboard. This identifies your account even if you use another assistant for coaching. It does not automatically connect any chat or import health records. Everyone uses the same URLs and separate credentials. You don't need your own server.
+
+## Bring existing logs
+
+The offline app and Sync have separate storage. To copy your log once, open the original device app, choose **Settings → Export active records**, then sign in to Sync. Open **Connections → Import a device backup** on an empty account. Review the file before selecting it. This uploads all active records, including notes and memories. There is no automatic two-way sync with the offline app. Use the hosted dashboard for ongoing logging. You can add the hosted URL to your iPhone Home Screen.
+
+## Set up automatic Apple Health uploads
+
+The web app cannot access HealthKit directly. Each person configures one automation on their own iPhone. Begin with steps so you can verify a single daily total before adding more fields.
+
+1. In Sync, open **Connections** using the plug icon. Select **Create Apple Health upload token**. Copy the token now. It can write workouts and daily measurements but cannot read the log. Do not share it, include it in a chat, or share your configured shortcut.
+2. In **Shortcuts**, create a shortcut named Sync Forma. Add **Current Date** and **Format Date** with custom format `yyyy-MM-dd`. Save the result as Day.
+3. Add **Find Health Samples**. Choose Steps and a start date of today. Select one source if Watch and phone overlap. Use **Calculate Statistics → Sum** on values and round to a whole number. Skip the upload when no samples are available.
+4. Add **Get Contents of URL** with the following URL. Choose POST. In Headers, add the key `Authorization` with the value `Bearer YOUR_UPLOAD_TOKEN`, replacing the placeholder. Keep the space after Bearer.
+   
+   ```text
+   https://forma-health-sync.roamingbluff64.chatgpt.site/ingest
+   ```
+
+5. Select JSON as the request body. Add a Text field called `date` with Day and a Number field called `steps` with your result. Use the actual Shortcuts variables. Add **Show Result** for the first test.
+6. Run the shortcut while unlocked and approve Health and network access. Confirm the date and steps against Health in the hosted dashboard. A successful response includes `imported` and `date`. Repeating unchanged data returns zero new entries.
+7. In **Shortcuts → Automation**, choose **Time of Day**, daily in the evening. Select **Run Immediately** where supported and run Sync Forma. Removing Show Result avoids a daily prompt. Locked devices, Health permissions and iOS restrictions may interrupt execution. Check the last import under Connections and rerun manually if necessary.
+
+Optional [JSON fields and workout format](apple-health.md#optional-fields) include sleep in hours, HRV in ms and weight in kg. Send daily totals rather than increments. Only include measurements you want to share. A 401 means a missing, expired or revoked token. A 403 usually indicates a read token was used for uploads.
+
+## Connect an assistant
+
+Use this Streamable HTTP MCP URL for the hosted edition.
+
+```text
+https://forma-health-sync.roamingbluff64.chatgpt.site/api/mcp
+```
+
+- **[ChatGPT](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)** and **[Claude](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)**. Sign in to Forma Sync in the browser first. Add a custom connector or app with the URL above and OAuth dynamic registration. Verify the callback domain shown on the consent screen before approving. If prompted to sign in again, finish signing in and restart the connector flow in that browser. Enable the connector in your conversation.
+- **Grok Bot and other clients**. Where the client exposes remote MCP with OAuth, use the same flow. For clients with custom headers, create a named **read** token at the bottom of Connections. Put `Bearer YOUR_READ_TOKEN` in the Authorization header in the client's private configuration. Never use your Apple Health token for this.
+- **Without custom connectors**, use Coach brief and copy the reviewed summary. Availability depends on the assistant, plan and workspace policies.
+
+Ask your assistant to call `get_coach_brief` with today's local date and seven days. Check one measurement against the dashboard. Other tools are `get_day`, `get_trends`, `get_daily_metrics`, `get_workouts` and `get_strength_history`.
+
+## What you share
+
+Read permission covers all active measurements, workout names and sets, meals, water and targets. Private notes, memories, planned sessions and change history stay outside these six tools. A provider may retain previous results. Revoke a connection in the dashboard to stop further access. Settings → Start fresh clears hosted records, history and tokens.
+
+This is an independent community beta on ChatGPT Sites and Cloudflare D1. The operator can access hosted data. There is no end-to-end encryption. Use the offline edition if you prefer not to upload your data. The hosted log currently accepts up to 1.5 MB of serialized records including undo history per account. Shared hosting limits also apply. Export regularly. No medical use or uptime guarantees.

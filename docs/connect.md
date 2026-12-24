@@ -1,5 +1,7 @@
 # Connect your coach
 
+**Using Forma Sync?** [Follow the hosted setup guide](sync.md). The steps below are for a self-hosted installation.
+
 ## ChatGPT and Claude
 
 Open the dashboard in the same browser you will use to authorize the connector. Copy the HTTPS URL ending in /mcp from Connections. In [ChatGPT custom MCP settings](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) or [Claude custom connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp), add a custom connector using OAuth and dynamic registration. Enable developer options or ask your workspace administrator if required.

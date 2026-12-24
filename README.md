@@ -2,9 +2,15 @@
 
 **Use the AI you already have as your fitness coach.** Send daily readings from Apple Health, log workouts and meals, and let an assistant you choose read your training history across chats.
 
-**[Open Forma on your phone](https://niharnm.github.io/forma-health-mcp/)** · [Install and back up](docs/iphone.md)
+**[Open Forma Sync](https://forma-health-sync.roamingbluff64.chatgpt.site/)** · [Connect Apple Health and your AI](docs/sync.md) · [Use offline](https://niharnm.github.io/forma-health-mcp/) · [Install on iPhone](docs/iphone.md)
 
-The installable web app works offline after the first load. Log on your device, import a daily Shortcut file, and copy a seven-day coach brief into any chat. Use the self-hosted edition below for live MCP tools and automatic uploads. The public app stores data only in the current browser or installed app.
+| Edition | Best for | Where records live |
+| --- | --- | --- |
+| [Forma Sync](docs/sync.md) | Scheduled iPhone Shortcut uploads and six read-only MCP tools without managing a server | Hosted beta, sign in with ChatGPT |
+| [Device](docs/iphone.md) | Offline logging, file imports and manual coach briefs | Your browser or installed app |
+| [Self-hosted](#self-host) | Full control and 21 tools including writes | Your SQLite database |
+
+The hosted service uses `https://forma-health-sync.roamingbluff64.chatgpt.site/api/mcp`. Each person authorizes their own assistant and sets up their own Shortcut. Device records stay local unless you explicitly import a backup. [Hosted privacy details](https://forma-health-sync.roamingbluff64.chatgpt.site/privacy)
 
 [Apple Health setup](docs/apple-health.md) · [Connect your AI](docs/connect.md) · [Self-host](#self-host) · [Security](SECURITY.md) · [MIT license](LICENSE)
 
@@ -18,7 +24,7 @@ Forma stores the records. Your assistant handles coaching. There is no model sub
 
 | Client | How to connect |
 | --- | --- |
-| ChatGPT and Claude | Add the HTTPS `/mcp` URL as a custom connector using OAuth, where supported. Review the domain before approving read access. |
+| ChatGPT and Claude | Add the HTTPS MCP URL (`/api/mcp` on Sync, `/mcp` on self-hosted) as a custom connector using OAuth, where supported. Review the domain before approving read access. |
 | Grok Bot, Grok and other agents | Use a remote MCP tool with OAuth or a Bearer header where your client supports it. See the [client guide](docs/connect.md) for xAI API setup. |
 | Any chat app | Select **Coach brief**, review seven days of data and paste it into a conversation. |
 | Apple Health | Run an iPhone Shortcut that sends selected daily totals to `/ingest`. No Apple ID or full Health export needed. |
@@ -55,7 +61,7 @@ For a remote installation use HTTPS, set `PUBLIC_URL` to the exact public origin
 | PUBLIC_URL | Railway public domain or http://localhost:PORT |
 | DEMO | Disabled. Enable only for isolated test data. |
 
-## What your coach can do
+## What your coach can do on the self-hosted edition
 
 - Read a dated summary with exercise sets and missing days. Look up workouts, nutrition, metrics and goals.
 - Track preferences and constraints across chats. Forgotten facts are blocked from automatic re-entry by normalized exact match.
