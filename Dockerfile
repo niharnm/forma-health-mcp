@@ -1,0 +1,17 @@
+FROM node:24-bookworm-slim AS build
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --include=dev
+COPY index.html main.jsx style.css brief.js ./
+COPY public public
+RUN npm run build && npm prune --omit=dev
+
+FROM node:24-bookworm-slim
+WORKDIR /app
+ENV NODE_ENV=production DB_PATH=/data/forma.db PORT=3000
+COPY --from=build /app/node_modules node_modules
+COPY --from=build /app/dist dist
+COPY docker-start.js server.js brief.js oauth.js package.json ./
+RUN mkdir /data && chown node:node /data
+EXPOSE 3000
+CMD ["node","docker-start.js"]
