@@ -1,4 +1,5 @@
 import { rateLimit } from "express-rate-limit";
+import { brief } from "./brief.js";
 import express from "express";
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes, createHash, randomUUID } from "node:crypto";
@@ -93,6 +94,10 @@ const metrics = {
 const schema = {
   get_updates: { limit: positive.int().max(500).default(100) },
   get_day: date,
+  get_coach_brief: {
+    ...date,
+    days: z.number().int().min(1).max(30).default(7),
+  },
   get_workouts: range,
   get_daily_metrics: range,
   get_trends: range,
@@ -265,6 +270,7 @@ function execute(a, tool, input) {
       (r) =>
         r.date && (!p.from || r.date >= p.from) && (!p.to || r.date <= p.to),
     );
+  if (tool === "get_coach_brief") return brief(visible, p.date, p.days);
   if (tool === "get_day") return summary(visible, p.date);
   if (tool === "get_memory")
     return visible.filter((r) => r.tool === "save_memory");
