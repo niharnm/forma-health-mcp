@@ -439,6 +439,40 @@ app.post("/api/action", (req, res) => {
     }),
   );
 });
+app.post("/ingest", (req, res) => {
+  const { workouts, ...daily } = z
+    .strictObject({
+      ...metrics,
+      workouts: z.array(z.strictObject(workout)).max(100).default([]),
+    })
+    .parse(req.body);
+  res.json(
+    transaction(() => {
+      check(req.a, "write_log");
+      if (Object.keys(daily).length === 1 && !workouts.length)
+        throw Error("Nothing to import");
+      run(
+        "INSERT INTO sync VALUES(?,?,?) ON CONFLICT(agent) DO UPDATE SET last_sync=excluded.last_sync,latest_date=max(latest_date,excluded.latest_date)",
+        req.a.id,
+        new Date().toISOString(),
+        [
+          ...(Object.keys(daily).length > 1 ? [daily.date] : []),
+          ...workouts.map((w) => w.date),
+        ]
+          .sort()
+          .at(-1),
+      );
+      return [
+        ...(Object.keys(daily).length > 1
+          ? [execute(req.a, "log_metrics", daily)]
+          : []),
+        ...workouts.map((w) =>
+          execute({ ...req.a, importing: true }, "log_strength", w),
+        ),
+      ];
+    }),
+  );
+});
 app.post("/mcp", async (req, res) => {
   const server = new McpServer({ name: "forma", version: "1.0.0" });
   for (const [tool, inputSchema] of Object.entries(schema)) {
