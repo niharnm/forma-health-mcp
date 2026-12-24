@@ -38,7 +38,7 @@ function openDatabase() {
     });
   return database;
 }
-function apply(store, history, tool, args) {
+export function apply(store, history, tool, args) {
   const latest = new Map(history.map((h) => [h.key, h]));
   function change(agent, key, current, undo = null) {
     const h = {

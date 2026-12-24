@@ -1,0 +1,247 @@
+// Sites handles account sign-in. This layer delegates limited access to MCP clients.
+export const json = (v, status = 200, headers = {}) =>
+  Response.json(v, { status, headers });
+export const secret = () =>
+  crypto.randomUUID().replaceAll("-", "") +
+  crypto.randomUUID().replaceAll("-", "");
+export async function hash(value) {
+  const bytes = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(value),
+  );
+  return btoa(String.fromCharCode(...new Uint8Array(bytes)))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replaceAll("=", "");
+}
+export const html = (body, status = 200) =>
+  new Response(
+    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Forma Sync</title>
+<style>body{margin:0;background:#f7f8f6;color:#242522;font:16px/1.55 system-ui}main{margin:8vh auto;padding:24px;max-width:480px}strong{font-size:24px;letter-spacing:-1px}i{color:#ef633a}h1{font-size:34px;letter-spacing:-1.6px;line-height:1.1}p{color:#50534f}a{color:#295c46}button,.cta{display:inline-block;padding:13px 19px;font:600 16px system-ui;color:white;background:#242522;border:0;border-radius:14px;text-decoration:none;cursor:pointer;margin-right:12px}b{overflow-wrap:anywhere}small{display:block;margin-top:22px;color:#545955}</style>
+<main><strong><i>///</i> Forma</strong>${body}</main></html>`,
+    {
+      status,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Content-Security-Policy":
+          "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+      },
+    },
+  );
+const esc = (v) =>
+  String(v).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+const fail = (error = "invalid_request") => json({ error }, 400);
+async function save(db, key, body, ttl) {
+  await db.batch([
+    db.prepare("DELETE FROM pending WHERE expires<?").bind(Date.now()),
+    db
+      .prepare("INSERT INTO pending VALUES (?,?,?)")
+      .bind(await hash(key), JSON.stringify(body), Date.now() + ttl),
+  ]);
+}
+async function read(db, key, consume = false) {
+  const row = await db
+    .prepare(
+      consume
+        ? "DELETE FROM pending WHERE id=? AND expires>? RETURNING body"
+        : "SELECT body FROM pending WHERE id=? AND expires>?",
+    )
+    .bind(await hash(key), Date.now())
+    .first();
+  return row && JSON.parse(row.body);
+}
+function validCallback(s) {
+  try {
+    let u = new URL(s);
+    return (
+      u.protocol === "https:" &&
+      !u.hash &&
+      !u.username &&
+      !u.password &&
+      s.length < 2048
+    );
+  } catch {
+    return false;
+  }
+}
+export async function oauth(req, db, owner) {
+  const url = new URL(req.url),
+    { origin, pathname: path } = url,
+    endpoint = origin + "/api/mcp",
+    post = req.method === "POST";
+  if (
+    path === "/.well-known/oauth-protected-resource/api/mcp" ||
+    path === "/.well-known/oauth-protected-resource"
+  )
+    return json({
+      resource: endpoint,
+      authorization_servers: [origin],
+      scopes_supported: ["read"],
+      bearer_methods_supported: ["header"],
+    });
+  if (path === "/.well-known/oauth-authorization-server")
+    return json({
+      issuer: origin,
+      authorization_endpoint: origin + "/authorize",
+      registration_endpoint: origin + "/register",
+      token_endpoint: origin + "/token",
+      revocation_endpoint: origin + "/revoke",
+      response_types_supported: ["code"],
+      grant_types_supported: ["authorization_code", "refresh_token"],
+      code_challenge_methods_supported: ["S256"],
+      token_endpoint_auth_methods_supported: [
+        "none",
+        "client_secret_post",
+        "client_secret_basic",
+      ],
+      scopes_supported: ["read"],
+    });
+  if (post && path === "/register") {
+    const m = await req.json(),
+      uris = m.redirect_uris,
+      method = m.token_endpoint_auth_method || "client_secret_basic";
+    if (
+      !Array.isArray(uris) ||
+      !uris.length ||
+      uris.length > 12 ||
+      !uris.every(validCallback) ||
+      !["none", "client_secret_post", "client_secret_basic"].includes(method)
+    )
+      return fail("invalid_client_metadata");
+    const id = secret(),
+      key = method === "none" ? undefined : secret();
+    await save(
+      db,
+      "client:" + id,
+      { uris, digest: key ? await hash(key) : null },
+      365 * 86400000,
+    );
+    return json(
+      {
+        client_id: id,
+        client_secret: key,
+        client_secret_expires_at: key ? 0 : undefined,
+        client_id_issued_at: Math.floor(Date.now() / 1000),
+        redirect_uris: uris,
+        token_endpoint_auth_method: method,
+        response_types: ["code"],
+        grant_types: ["authorization_code", "refresh_token"],
+        scope: "read",
+      },
+      201,
+    );
+  }
+  if (!post && path === "/authorize") {
+    const p = Object.fromEntries(url.searchParams),
+      client = await read(db, "client:" + p.client_id);
+    if (
+      !client?.uris.includes(p.redirect_uri) ||
+      p.response_type !== "code" ||
+      p.code_challenge_method !== "S256" ||
+      !/^[\w-]{43}$/.test(p.code_challenge || "") ||
+      (p.resource && p.resource !== endpoint) ||
+      (p.scope &&
+        p.scope.split(" ").some((s) => !["read", "offline_access"].includes(s)))
+    )
+      return fail();
+    if (!owner)
+      return html(
+        '<h1>Sign in to connect</h1><p>Sign in to Forma in this browser, then restart the connection from your assistant.</p><a class="cta" target="_top" href="/signin-with-chatgpt">Sign in with ChatGPT</a>',
+      );
+    const id = secret(),
+      host = new URL(p.redirect_uri).host;
+    await save(
+      db,
+      "request:" + id,
+      {
+        owner,
+        ...{
+          client: p.client_id,
+          callback: p.redirect_uri,
+          challenge: p.code_challenge,
+          state: p.state,
+          host,
+        },
+      },
+      300000,
+    );
+    return html(
+      `<h1>Share fitness records?</h1><p>Check that <b>${esc(host)}</b> belongs to the assistant you are connecting. It will be able to read all active workouts, meals, measurements and targets, including their names. Notes, memories and edit history stay private.</p><p>Revoke access in Connections at any time. Your assistant’s provider may keep data it has already received.</p><form method="post" action="/consent"><input name="id" type="hidden" value="${id}"><button>Allow read access</button><a href="/">Cancel</a></form>`,
+    );
+  }
+  if (post && path === "/consent") {
+    if (!owner || req.headers.get("origin") !== origin) return fail();
+    const p = await read(
+      db,
+      "request:" + (await req.formData()).get("id"),
+      true,
+    );
+    if (!p || p.owner !== owner) return fail();
+    const code = secret(),
+      target = new URL(p.callback);
+    await save(db, "code:" + code, p, 90000);
+    target.searchParams.set("code", code);
+    if (p.state) target.searchParams.set("state", p.state);
+    return Response.redirect(target.href, 303);
+  }
+  if (post && (path === "/token" || path === "/revoke")) {
+    const p = Object.fromEntries(await req.formData());
+    const basic = req.headers.get("authorization")?.match(/^Basic (.+)$/i);
+    if (basic) [p.client_id, p.client_secret] = atob(basic[1]).split(":");
+    const client = await read(db, "client:" + p.client_id);
+    if (
+      !client ||
+      (client.digest && client.digest !== (await hash(p.client_secret || "")))
+    )
+      return fail("invalid_client");
+    if (path === "/revoke") {
+      const k = await hash(p.token);
+      await db
+        .prepare("DELETE FROM grants WHERE client=? AND (token=? OR refresh=?)")
+        .bind(p.client_id, k, k)
+        .run();
+      return new Response(null, { status: 200 });
+    }
+    if (p.resource && p.resource !== endpoint) return fail("invalid_target");
+    const access = secret(),
+      refresh = secret(),
+      args = [
+        await hash(access),
+        await hash(refresh),
+        Date.now() + 3600000,
+        Date.now() + 30 * 86400000,
+      ];
+    if (p.grant_type === "authorization_code") {
+      const a = await read(db, "code:" + p.code, true);
+      if (
+        !a ||
+        p.client_id !== a.client ||
+        p.redirect_uri !== a.callback ||
+        !/^[A-Za-z0-9._~-]{43,128}$/.test(p.code_verifier || "") ||
+        (await hash(p.code_verifier)) !== a.challenge
+      )
+        return fail("invalid_grant");
+      await db
+        .prepare(
+          "INSERT INTO grants(token,refresh,expires,deadline,id,owner,name,scope,client) VALUES(?,?,?,?,?,?,?,'read',?)",
+        )
+        .bind(...args, crypto.randomUUID(), a.owner, a.host, a.client)
+        .run();
+    } else if (p.grant_type === "refresh_token") {
+      const update = await db
+        .prepare(
+          "UPDATE grants SET token=?,refresh=?,expires=?,deadline=? WHERE client=? AND refresh=? AND deadline>?",
+        )
+        .bind(...args, p.client_id, await hash(p.refresh_token), Date.now())
+        .run();
+      if (!update.meta.changes) return fail("invalid_grant");
+    } else return fail("unsupported_grant_type");
+    return json({
+      access_token: access,
+      refresh_token: refresh,
+      scope: "read",
+      token_type: "Bearer",
+      expires_in: 3600,
+    });
+  }
+}
