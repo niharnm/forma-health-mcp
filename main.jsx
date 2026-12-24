@@ -63,6 +63,7 @@ const sleep = (n) =>
       (Math.round(n * 60) % 60) +
       "m";
 const number = (n) => n?.toLocaleString("en-US") ?? "—";
+const hosted = import.meta.env.MODE === "sync";
 const onDevice = import.meta.env.MODE === "device";
 const standalone =
   window.matchMedia("(display-mode: standalone)").matches ||
@@ -223,7 +224,12 @@ function App() {
         .then((d) => live && set(d))
         .catch((e) => live && fail(e.message));
     load();
-    let timer = setInterval(load, 12000);
+    let timer = setInterval(
+      () => {
+        if (!document.hidden) load();
+      },
+      hosted ? 60000 : 12000,
+    );
     return () => {
       live = false;
       clearInterval(timer);
@@ -518,7 +524,7 @@ function App() {
                 {onDevice
                   ? standalone
                     ? "On this device · Import data"
-                    : "Install app · Import data"
+                    : "Install · Import · Sync"
                   : lastSync
                     ? "Last import · " +
                       new Date(lastSync.last_sync).toLocaleString()
@@ -638,7 +644,9 @@ function App() {
               ? "Stored on this device"
               : demo
                 ? "Sample data · Start fresh"
-                : "Personal workspace"}
+                : hosted
+                  ? "Forma Sync · Account"
+                  : "Personal workspace"}
           </button>
           <button onClick={() => open("Connections")}>
             <Plug size={15} />
@@ -869,13 +877,25 @@ function App() {
                 <p>
                   {onDevice
                     ? "Records stay in this browser or installed app. Clearing site data or removing the app can erase them. Export a backup first."
-                    : demo
-                      ? "You’re exploring Forma with sample data. Start fresh before adding personal records."
-                      : "Your private workspace is linked to this browser. Link another browser before clearing cookies."}
+                    : hosted
+                      ? "Forma Sync saves records in your signed-in account. The operator can access hosted data. Export regularly."
+                      : demo
+                        ? "You’re exploring Forma with sample data. Start fresh before adding personal records."
+                        : "Your private workspace is linked to this browser. Link another browser before clearing cookies."}
                 </p>
+                {hosted && (
+                  <>
+                    <a className="row" href="/privacy">
+                      Privacy and data handling
+                    </a>
+                    <a className="row" href="/signout" target="_top">
+                      Sign out
+                    </a>
+                  </>
+                )}
                 {[
                   ["Connections", Plug],
-                  ...(onDevice ? [] : [["Link a browser", Plug]]),
+                  ...(onDevice || hosted ? [] : [["Link a browser", Plug]]),
                   ["set_day_targets", Target],
                   ["set_day_types", CalendarDays],
                   ["Start fresh", Trash2],
@@ -894,7 +914,7 @@ function App() {
                       new Blob(
                         [
                           JSON.stringify(
-                            onDevice
+                            onDevice || hosted
                               ? { format: "forma-device-v1", rows: data.rows }
                               : data,
                           ),
@@ -909,7 +929,9 @@ function App() {
                     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
                   }}
                 >
-                  {onDevice ? "Export active records (.json)" : "Export data"}
+                  {onDevice || hosted
+                    ? "Export active records (.json)"
+                    : "Export data"}
                 </button>
               </>
             )}
@@ -1003,6 +1025,19 @@ function App() {
                     </p>
                   </>
                 )}
+                <h3>Connect Apple Health and your AI</h3>
+                <p>
+                  <a
+                    href="https://forma-health-sync.roamingbluff64.chatgpt.site/"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open Forma Sync
+                  </a>{" "}
+                  to schedule iPhone uploads and connect live AI tools. Your
+                  device log stays here unless you export it and import it into
+                  your account.
+                </p>
                 <h3>Keep your records</h3>
                 <p>
                   Data stays in this browser or installed app. Install before
@@ -1059,8 +1094,8 @@ function App() {
                 </label>
                 <h3>Share with your AI</h3>
                 <p>
-                  Review your seven-day brief before copying it. Live MCP
-                  connections and automatic Shortcut uploads require a{" "}
+                  Review your seven-day brief before copying it. You can also
+                  run your own{" "}
                   <a
                     href="https://github.com/niharnm/forma-health-mcp#self-host"
                     target="_blank"
@@ -1077,13 +1112,47 @@ function App() {
             )}
             {m === "Connections" && !onDevice && (
               <>
+                {hosted && (
+                  <>
+                    <h3>Forma Sync</h3>
+                    <p>
+                      AI read access covers active measurements, workouts,
+                      meals, drinks and targets. Notes, memories and history
+                      stay private. Use a separate token for each connection.
+                    </p>
+                    <button
+                      className="primary"
+                      disabled={busy}
+                      onClick={() =>
+                        act("grant", {
+                          name: "Apple Health",
+                          scopes: ["write_log"],
+                        })
+                      }
+                    >
+                      Create Apple Health upload token
+                    </button>
+                    <p>
+                      <a
+                        href="https://github.com/niharnm/forma-health-mcp/blob/main/docs/sync.md"
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        iPhone automation and AI setup guide
+                      </a>
+                    </p>
+                  </>
+                )}
                 <h3>ChatGPT & Claude</h3>
                 <p>
                   Add this URL as a custom MCP connector with OAuth. Approve
                   read access in this browser after checking the callback
                   domain.
                 </p>
-                <pre>{location.origin}/mcp</pre>
+                <pre>
+                  {location.origin}
+                  {hosted ? "/api/mcp" : "/mcp"}
+                </pre>
                 <h3>Grok Bot & other clients</h3>
                 <p>
                   For clients supporting custom headers, use the same URL with a
@@ -1129,6 +1198,51 @@ function App() {
                     </button>
                   </div>
                 ))}
+                {hosted && (
+                  <details>
+                    <summary>Import a device backup</summary>
+                    <p>
+                      Only restore into an empty cloud log. The selected JSON
+                      file is uploaded to your account, including any notes and
+                      memories.
+                    </p>
+                    <label
+                      className="primary"
+                      style={{
+                        display: "block",
+                        textAlign: "center",
+                        cursor: "pointer",
+                      }}
+                    >
+                      Choose JSON file
+                      <input
+                        hidden
+                        style={{ display: "none" }}
+                        type="file"
+                        accept=".json,application/json"
+                        onChange={async (e) => {
+                          const file = e.target.files[0];
+                          e.target.value = "";
+                          if (!file) return;
+                          try {
+                            if (file.size > 10000000)
+                              throw Error("Choose a file smaller than 10 MB.");
+                            const content = JSON.parse(await file.text());
+                            if (!content || typeof content !== "object")
+                              throw Error("Choose a valid JSON file.");
+                            await act("import", content);
+                          } catch (e) {
+                            fail(
+                              e instanceof SyntaxError
+                                ? "This file is not valid JSON."
+                                : e.message,
+                            );
+                          }
+                        }}
+                      />
+                    </label>
+                  </details>
+                )}
                 <form onSubmit={submit}>
                   <label>
                     Connection name
@@ -1139,16 +1253,19 @@ function App() {
                       placeholder="e.g. Apple Health"
                     />
                   </label>
-                  {[
-                    "read",
-                    "write_log",
-                    "write_memory",
-                    "write_plan",
-                    "undo",
-                  ].map((k) => (
+                  {(hosted
+                    ? ["read", "write_log"]
+                    : [
+                        "read",
+                        "write_log",
+                        "write_memory",
+                        "write_plan",
+                        "undo",
+                      ]
+                  ).map((k) => (
                     <label className="check" key={k}>
                       <input
-                        type="checkbox"
+                        type={hosted ? "radio" : "checkbox"}
                         name="scopes"
                         value={k}
                         defaultChecked={k === "read"}
