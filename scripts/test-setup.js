@@ -53,7 +53,7 @@ try {
   await click("Create upload-only token");
   await p
     .locator(".setup-copy")
-    .last()
+    .filter({ hasText: "Authorization" })
     .getByRole("button", { name: "Copy", exact: true })
     .click();
   await p.getByText("Copied", { exact: true }).waitFor();
