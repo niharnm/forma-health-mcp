@@ -6,7 +6,7 @@ import { hash, secret, html, json, oauth } from "./auth.js";
 
 const home = () =>
   html(
-    `<h1>Connect your fitness log to your AI coach.</h1><p>Sync daily Apple Health readings through an iPhone Shortcut. Choose which assistants can read your training, nutrition and recovery data.</p><a class="cta" href="/signin-with-chatgpt" target="_top">Sign in with ChatGPT</a><p><a href="https://niharnm.github.io/forma-health-mcp/">Use the offline app instead</a></p><small>Forma is an independent open-source project. This optional hosted beta uses your ChatGPT sign-in for identity. Records are stored on the operator’s hosted database, accessible to the operator. No records are imported automatically when you sign in. You can export and delete your log in Settings. <a href="/privacy">Privacy details</a></small>`,
+    `<h1>Connect your fitness log to your AI coach.</h1><p>Sync daily Apple Health readings through an iPhone Shortcut. Choose which assistants can read your training, nutrition and recovery data.</p><a class="cta" href="/signin-with-chatgpt" target="_top">Sign in with ChatGPT</a><details style="margin-top:22px"><summary style="cursor:pointer;font-weight:600">How do I connect Apple Health?</summary><p>Open this page in Safari and sign in. For a Home Screen icon, tap Share → Add to Home Screen. Open Forma Sync and choose <b>Set up Apple Health</b>. The guide helps you create an iPhone Shortcut, check the first upload and schedule daily updates.</p><p>Apple Health permissions are granted to Shortcuts. Adding the icon alone does not grant access.</p></details><p><a href="https://niharnm.github.io/forma-health-mcp/">Use the offline app instead</a></p><small>Forma is an independent open-source project. This optional hosted beta uses your ChatGPT sign-in for identity. Records are stored on the operator’s hosted database, accessible to the operator. No records are imported automatically when you sign in. You can export and delete your log in Settings. <a href="/privacy">Privacy details</a></small>`,
   );
 const privacy = () =>
   html(
@@ -262,14 +262,15 @@ async function route(req, db, assets) {
       .array(z.enum(["read", "write_log"]))
       .length(1)
       .parse(args.scopes)[0];
-    const token = secret();
+    const token = secret(),
+      id = crypto.randomUUID();
     await db
       .prepare(
         "INSERT INTO grants(id,owner,name,scope,token) VALUES(?,?,?,?,?)",
       )
-      .bind(crypto.randomUUID(), owner, name, scope, await hash(token))
+      .bind(id, owner, name, scope, await hash(token))
       .run();
-    return json({ token });
+    return json({ token, id });
   }
   if (tool === "revoke") {
     await db

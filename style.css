@@ -914,3 +914,203 @@ p {
     opacity: 0.7;
   }
 }
+
+.setup-start {
+  background: #ffebec;
+  color: #ac3047;
+  padding: 10px 14px;
+  border-radius: 22px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.setup-start svg:first-child {
+  color: #f54d6c;
+}
+.dialog > .setup-start {
+  width: 100%;
+  border-radius: 12px;
+  justify-content: flex-start;
+  margin-bottom: 18px;
+  padding: 14px;
+}
+.dialog > .setup-start svg:last-child {
+  margin-left: auto;
+}
+.setup {
+  font-size: 15px;
+  line-height: 1.5;
+  color: #3c413e;
+}
+.setup a {
+  color: #22654c;
+  font-weight: 550;
+}
+.setup .primary {
+  color: white;
+  text-decoration: none;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+}
+.setup ol,
+.setup ul {
+  display: grid;
+  gap: 12px;
+  padding-left: 22px;
+}
+.setup li {
+  padding-left: 4px;
+}
+.setup li::marker {
+  color: #bf522c;
+  font-weight: 650;
+}
+.setup code {
+  font:
+    500 14px ui-monospace,
+    monospace;
+  color: #232a26;
+  overflow-wrap: anywhere;
+}
+.setup-progress {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 20px;
+}
+.setup-progress i {
+  height: 5px;
+  border-radius: 12px;
+  flex: 1;
+  background: #eceeeb;
+}
+.setup-progress i.done {
+  background: #f87443;
+}
+.setup-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.setup-title span {
+  display: grid;
+  place-items: center;
+  height: 46px;
+  width: 46px;
+  flex: none;
+  border-radius: 15px;
+  color: #dd5330;
+  background: #ffede3;
+}
+.setup-title small {
+  color: #777c79;
+  font-size: 13px;
+}
+.dialog .setup-title h3 {
+  font-size: 19px;
+  margin: 0;
+  color: #202421;
+  line-height: 1.25;
+  outline: none;
+  letter-spacing: -0.04em;
+}
+.setup-copy,
+.setup-box,
+.setup-fields {
+  background: #f5f7f4;
+  padding: 14px;
+  border-radius: 14px;
+  margin: 12px 0;
+}
+.setup-box b,
+.setup-copy > div,
+.setup-copy button,
+.setup-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.setup-box p {
+  margin: 8px 0 0;
+}
+.setup-copy > div {
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.setup-copy button {
+  font-size: 13px;
+  font-weight: 600;
+  color: #287355;
+}
+.setup-copy code {
+  display: block;
+  user-select: all;
+  -webkit-user-select: all;
+}
+.setup-copy > button {
+  margin-top: 10px;
+}
+.setup .setup-note {
+  font-size: 14px;
+}
+.setup-fields {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+.setup-fields span {
+  color: #666e68;
+  font-size: 13px;
+}
+.setup-fields strong {
+  color: #22684c;
+}
+.setup-link,
+.setup-key {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  border-radius: 12px;
+  width: 100%;
+  font-weight: 600;
+  font-size: 14px;
+  color: #256147;
+}
+.setup-key {
+  background: #e6f3ea;
+}
+.setup-nav {
+  margin-top: 18px;
+}
+.setup-nav .primary {
+  margin: 0;
+  flex: 1;
+}
+.setup-nav > button:first-child:not(.primary) {
+  width: 46px;
+  height: 46px;
+  background: #f1f2ef;
+  border-radius: 14px;
+}
+.setup button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.setup summary {
+  font-weight: 600;
+}
+.setup .check input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+@media (max-width: 560px) {
+  .hub .setup-start {
+    padding: 10px 11px;
+  }
+  .setup button,
+  .setup a {
+    touch-action: manipulation;
+  }
+}

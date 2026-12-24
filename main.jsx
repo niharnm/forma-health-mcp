@@ -1,3 +1,4 @@
+import Setup from "./Setup.jsx";
 import { brief } from "./brief.js";
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -14,6 +15,7 @@ import {
   Footprints,
   Moon,
   HeartPulse,
+  Heart,
   Scale,
   Droplets,
   Utensils,
@@ -519,19 +521,20 @@ function App() {
         {tab === "Overview" && (
           <>
             <div className="hub">
-              <button onClick={() => open("Connections")}>
-                <Plug size={17} />
-                {onDevice
-                  ? standalone
-                    ? "On this device · Import data"
-                    : "Install · Import · Sync"
-                  : lastSync
-                    ? "Last import · " +
-                      new Date(lastSync.last_sync).toLocaleString()
-                    : agents.length
-                      ? agents.length + " connected · No imports yet"
-                      : "Connect Apple Health or an AI coach"}
-              </button>
+              {lastSync ? (
+                <button onClick={() => open("Connections")}>
+                  <Plug size={17} />
+                  Last import · {new Date(lastSync.last_sync).toLocaleString()}
+                </button>
+              ) : (
+                <button
+                  className="setup-start"
+                  onClick={() => open("Apple Health setup")}
+                >
+                  <Heart fill="currentColor" size={17} />
+                  Set up Apple Health
+                </button>
+              )}
               <button onClick={() => open("Coach brief")}>
                 <NotebookPen size={16} />
                 Coach brief
@@ -670,6 +673,25 @@ function App() {
                 <X size={21} />
               </button>
             </div>
+            {m === "Apple Health setup" && (
+              <Setup
+                api={api}
+                open={open}
+                agents={agents}
+                today={today}
+                refresh={() => reload((v) => v + 1)}
+              />
+            )}
+            {m === "Connections" && (
+              <button
+                className="setup-start"
+                onClick={() => open("Apple Health setup")}
+              >
+                <Heart fill="currentColor" size={17} />
+                Apple Health setup
+                <ChevronRight size={16} />
+              </button>
+            )}
             {m === "Log entry" && (
               <div className="choices">
                 {Object.entries(types).map(([key, [label, icon, color]]) => (
@@ -894,6 +916,7 @@ function App() {
                   </>
                 )}
                 {[
+                  ["Apple Health setup", Heart],
                   ["Connections", Plug],
                   ...(onDevice || hosted ? [] : [["Link a browser", Plug]]),
                   ["set_day_targets", Target],
