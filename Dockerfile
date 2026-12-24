@@ -2,7 +2,7 @@ FROM node:24-bookworm-slim AS build
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --include=dev
-COPY index.html main.jsx style.css brief.js ./
+COPY index.html main.jsx style.css local.js records.js brief.js ./
 COPY public public
 RUN npm run build && npm prune --omit=dev
 

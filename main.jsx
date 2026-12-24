@@ -41,7 +41,7 @@ const types = {
   set_day_targets: ["Daily targets", Target, "orange"],
   set_day_types: ["Weekly rule", CalendarDays, "blue"],
 };
-const local = new Date(),
+let local = new Date(),
   today = new Date(+local - local.getTimezoneOffset() * 60000)
     .toISOString()
     .slice(0, 10);
@@ -63,7 +63,12 @@ const sleep = (n) =>
       (Math.round(n * 60) % 60) +
       "m";
 const number = (n) => n?.toLocaleString("en-US") ?? "—";
+const onDevice = import.meta.env.MODE === "device";
+const standalone =
+  window.matchMedia("(display-mode: standalone)").matches ||
+  navigator.standalone;
 async function post(url, body) {
+  if (onDevice) return (await import("./local.js")).localPost(url, body);
   const r = await fetch("/api/" + url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -178,6 +183,27 @@ function description(r) {
   );
 }
 function App() {
+  useEffect(() => {
+    const update = () => {
+      local = new Date();
+      const now = new Date(+local - local.getTimezoneOffset() * 60000)
+        .toISOString()
+        .slice(0, 10);
+      if (now !== today) {
+        const old = today;
+        today = now;
+        setDate((d) => (d === old ? now : d));
+      }
+    };
+    const timer = setInterval(update, 60000);
+    window.addEventListener("pageshow", update);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("pageshow", update);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, []);
   const [date, setDate] = useState(today),
     [tab, page] = useState("Overview"),
     [data, set] = useState(),
@@ -217,6 +243,11 @@ function App() {
     try {
       let res = await api(tool, args);
       reload((v) => v + 1);
+      if (res.imported !== undefined) {
+        if (res.date) setDate(res.date);
+        open("Import complete", res);
+        return;
+      }
       if (res.joined) return location.reload();
       if (res.code) open("Pairing code", res);
       else if (res.token) open("Access token", res);
@@ -484,12 +515,16 @@ function App() {
             <div className="hub">
               <button onClick={() => open("Connections")}>
                 <Plug size={17} />
-                {lastSync
-                  ? "Last import · " +
-                    new Date(lastSync.last_sync).toLocaleString()
-                  : agents.length
-                    ? agents.length + " connected · No imports yet"
-                    : "Connect Apple Health or an AI coach"}
+                {onDevice
+                  ? standalone
+                    ? "On this device · Import data"
+                    : "Install app · Import data"
+                  : lastSync
+                    ? "Last import · " +
+                      new Date(lastSync.last_sync).toLocaleString()
+                    : agents.length
+                      ? agents.length + " connected · No imports yet"
+                      : "Connect Apple Health or an AI coach"}
               </button>
               <button onClick={() => open("Coach brief")}>
                 <NotebookPen size={16} />
@@ -599,11 +634,15 @@ function App() {
         <footer>
           <button onClick={() => open("Settings")}>
             <Database size={14} />
-            {demo ? "Sample data · Start fresh" : "Personal workspace"}
+            {onDevice
+              ? "Stored on this device"
+              : demo
+                ? "Sample data · Start fresh"
+                : "Personal workspace"}
           </button>
           <button onClick={() => open("Connections")}>
             <Plug size={15} />
-            Manage connections
+            {onDevice ? "Import & share" : "Manage connections"}
           </button>
         </footer>
       </main>
@@ -614,7 +653,11 @@ function App() {
         >
           <section className="dialog" role="dialog" aria-modal="true">
             <div className="line head">
-              <h2>{types[m]?.[0] || m}</h2>
+              <h2>
+                {onDevice && m === "Connections"
+                  ? "Forma on your device"
+                  : types[m]?.[0] || m}
+              </h2>
               <button aria-label="Close" onClick={() => open(null)}>
                 <X size={21} />
               </button>
@@ -824,13 +867,15 @@ function App() {
             {m === "Settings" && (
               <>
                 <p>
-                  {demo
-                    ? "You’re exploring Forma with sample data. Start fresh before adding personal records."
-                    : "Your private workspace is linked to this browser. Link another browser before clearing cookies."}
+                  {onDevice
+                    ? "Records stay in this browser or installed app. Clearing site data or removing the app can erase them. Export a backup first."
+                    : demo
+                      ? "You’re exploring Forma with sample data. Start fresh before adding personal records."
+                      : "Your private workspace is linked to this browser. Link another browser before clearing cookies."}
                 </p>
                 {[
                   ["Connections", Plug],
-                  ["Link a browser", Plug],
+                  ...(onDevice ? [] : [["Link a browser", Plug]]),
                   ["set_day_targets", Target],
                   ["set_day_types", CalendarDays],
                   ["Start fresh", Trash2],
@@ -846,16 +891,25 @@ function App() {
                   onClick={() => {
                     const a = document.createElement("a");
                     a.href = URL.createObjectURL(
-                      new Blob([JSON.stringify(data)], {
-                        type: "application/json",
-                      }),
+                      new Blob(
+                        [
+                          JSON.stringify(
+                            onDevice
+                              ? { format: "forma-device-v1", rows: data.rows }
+                              : data,
+                          ),
+                        ],
+                        {
+                          type: "application/json",
+                        },
+                      ),
                     );
                     a.download = "forma.json";
                     a.click();
-                    URL.revokeObjectURL(a.href);
+                    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
                   }}
                 >
-                  Export data
+                  {onDevice ? "Export active records (.json)" : "Export data"}
                 </button>
               </>
             )}
@@ -930,7 +984,98 @@ function App() {
                 <pre>{modal.code}</pre>
               </>
             )}
-            {m === "Connections" && (
+            {m === "Import complete" && (
+              <p>
+                {modal.imported === 0
+                  ? "No new entries. Matching records were skipped."
+                  : modal.imported + " entries imported on this device."}
+              </p>
+            )}
+            {m === "Connections" && onDevice && (
+              <>
+                {!standalone && (
+                  <>
+                    <h3>Install Forma</h3>
+                    <p>
+                      On iPhone, open this page in Safari. Tap Share → Add to
+                      Home Screen, turn on Open as Web App if shown, then tap
+                      Add. On Android, choose Install app from the browser menu.
+                    </p>
+                  </>
+                )}
+                <h3>Keep your records</h3>
+                <p>
+                  Data stays in this browser or installed app. Install before
+                  logging. To move devices, export active records in Settings
+                  and restore into an empty log. Backups omit change history and
+                  deleted records.
+                </p>
+                <h3>Import a file</h3>
+                <p>
+                  Choose a Forma backup or daily JSON from an Apple Health
+                  Shortcut. Imports update matching daily measurements.{" "}
+                  <a
+                    href="https://github.com/niharnm/forma-health-mcp/blob/main/docs/iphone.md"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Setup guide
+                  </a>
+                </p>
+                <label
+                  className="primary"
+                  style={{
+                    display: "block",
+                    textAlign: "center",
+                    cursor: "pointer",
+                  }}
+                >
+                  Choose JSON file
+                  <input
+                    hidden
+                    style={{ display: "none" }}
+                    type="file"
+                    accept=".json,application/json"
+                    onChange={async (e) => {
+                      const file = e.target.files[0];
+                      e.target.value = "";
+                      if (!file) return;
+                      try {
+                        if (file.size > 10000000)
+                          throw Error("Choose a file smaller than 10 MB.");
+                        const content = JSON.parse(await file.text());
+                        if (!content || typeof content !== "object")
+                          throw Error("Choose a valid JSON file.");
+                        await act("import", content);
+                      } catch (e) {
+                        fail(
+                          e instanceof SyntaxError
+                            ? "This file is not valid JSON."
+                            : e.message,
+                        );
+                      }
+                    }}
+                  />
+                </label>
+                <h3>Share with your AI</h3>
+                <p>
+                  Review your seven-day brief before copying it. Live MCP
+                  connections and automatic Shortcut uploads require a{" "}
+                  <a
+                    href="https://github.com/niharnm/forma-health-mcp#self-host"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    self-hosted server
+                  </a>
+                  .
+                </p>
+                <button className="primary" onClick={() => open("Coach brief")}>
+                  Review coach brief
+                </button>
+              </>
+            )}
+            {m === "Connections" && !onDevice && (
               <>
                 <h3>ChatGPT & Claude</h3>
                 <p>
@@ -1058,3 +1203,8 @@ function App() {
 post("start", { demo: true, date: today })
   .then(() => createRoot(document.getElementById("root")).render(<App />))
   .catch((e) => (document.body.textContent = e.message));
+
+if (onDevice && "serviceWorker" in navigator)
+  navigator.serviceWorker
+    .register("./sw.js")
+    .catch(() => console.warn("Offline installation unavailable."));

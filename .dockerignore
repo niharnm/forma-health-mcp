@@ -10,3 +10,4 @@
 !public/**
 !docker-start.js
 !records.js
+!local.js
