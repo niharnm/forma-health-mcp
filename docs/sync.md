@@ -10,6 +10,8 @@ The offline app and Sync have separate storage. To copy your log once, open the 
 
 ## Set up automatic Apple Health uploads
 
+On iPhone, open **Forma Sync** in Safari. For an optional icon, choose **Share → Add to Home Screen**, enable **Open as Web App** if shown and tap Add. Open the Sync icon and sign in with the same account. Choose **Set up Apple Health** on the dashboard or **Settings → Apple Health setup** to follow the five-step guide. It creates an upload-only token, offers a copyable Authorization header, and checks for a new upload before you set up automation.
+
 The web app cannot access HealthKit directly. Each person configures one automation on their own iPhone. Begin with steps so you can verify a single daily total before adding more fields.
 
 1. In Sync, open **Connections** using the plug icon. Select **Create Apple Health upload token**. Copy the token now. It can write workouts and daily measurements but cannot read the log. Do not share it, include it in a chat, or share your configured shortcut.
@@ -36,7 +38,7 @@ https://forma-health-sync.roamingbluff64.chatgpt.site/api/mcp
 ```
 
 - **[ChatGPT](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)** and **[Claude](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)**. Sign in to Forma Sync in the browser first. Add a custom connector or app with the URL above and OAuth dynamic registration. Verify the callback domain shown on the consent screen before approving. If prompted to sign in again, finish signing in and restart the connector flow in that browser. Enable the connector in your conversation.
-- **Grok Bot and other clients**. Where the client exposes remote MCP with OAuth, use the same flow. For clients with custom headers, create a named **read** token at the bottom of Connections. Put `Bearer YOUR_READ_TOKEN` in the Authorization header in the client's private configuration. Never use your Apple Health token for this.
+- **Grok Bot and other clients**. Where the client exposes remote MCP with OAuth, use the same flow. If Grok Bot reported HTTP 400 during registration, sign in to Forma Sync in Safari and retry the existing connector. Grok Bot [registers the Cursor callback set](https://forum.cursor.com/t/grok-bot-custom-mcp-oauth-fails-before-sign-in-redirect-uri-not-allowed/171877). Only approve a domain you recognize for a flow you started. For clients with custom headers, create a named **read** token at the bottom of Connections. Put `Bearer YOUR_READ_TOKEN` in the Authorization header in the client's private configuration. Never use your Apple Health token for this.
 - **Without custom connectors**, use Coach brief and copy the reviewed summary. Availability depends on the assistant, plan and workspace policies.
 
 Ask your assistant to call `get_coach_brief` with today's local date and seven days. Check one measurement against the dashboard. Other tools are `get_day`, `get_trends`, `get_daily_metrics`, `get_workouts` and `get_strength_history`.
