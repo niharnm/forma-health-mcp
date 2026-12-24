@@ -1,0 +1,1060 @@
+import { brief } from "./brief.js";
+import React, { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import "@fontsource-variable/inter";
+import "./style.css";
+import {
+  Settings,
+  Activity,
+  CalendarDays,
+  ChevronRight,
+  ChevronLeft,
+  Plus,
+  X,
+  Footprints,
+  Moon,
+  HeartPulse,
+  Scale,
+  Droplets,
+  Utensils,
+  Dumbbell,
+  Brain,
+  NotebookPen,
+  Target,
+  CalendarPlus,
+  Undo2,
+  Trash2,
+  Plug,
+  Flame,
+  Database,
+} from "lucide-react";
+const tabs = ["Overview", "Training", "Nutrition", "Memory", "Activity"];
+const types = {
+  log_meal: ["Meal", Utensils, "orange"],
+  log_drink: ["Water", Droplets, "blue"],
+  log_strength: ["Workout", Dumbbell, "green"],
+  log_weight: ["Weight", Scale, "gold"],
+  log_metrics: ["Daily metrics", Activity, "purple"],
+  save_note: ["Note", NotebookPen, "gold"],
+  save_memory: ["Memory", Brain, "purple"],
+  plan_session: ["Plan workout", CalendarPlus, "green"],
+  set_day_targets: ["Daily targets", Target, "orange"],
+  set_day_types: ["Weekly rule", CalendarDays, "blue"],
+};
+const local = new Date(),
+  today = new Date(+local - local.getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 10);
+const shift = (d, i) =>
+  new Date(Date.parse(d) + i * 86400000).toISOString().slice(0, 10);
+const fmt = (date, opts = { month: "long", day: "numeric", year: "numeric" }) =>
+  new Date(date + "T12:00").toLocaleDateString("en-US", opts);
+const hour = (t) =>
+  t
+    ? (+t.slice(0, 2) % 12 || 12) +
+      t.slice(2) +
+      (+t.slice(0, 2) >= 12 ? " PM" : " AM")
+    : "";
+const sleep = (n) =>
+  n == null
+    ? "—"
+    : Math.floor(Math.round(n * 60) / 60) +
+      "h " +
+      (Math.round(n * 60) % 60) +
+      "m";
+const number = (n) => n?.toLocaleString("en-US") ?? "—";
+async function post(url, body) {
+  const r = await fetch("/api/" + url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok)
+    throw Error(
+      (await r.json().catch(() => ({}))).error ||
+        "Unable to connect. Refresh and try again.",
+    );
+  return r.json();
+}
+const api = (tool, args) => post("action", { tool, args });
+function Badge({ icon: Icon, color }) {
+  return (
+    <span className={"badge " + color}>
+      <Icon size={19} strokeWidth={2} />
+    </span>
+  );
+}
+function Spark({ data, bars }) {
+  const min = Math.min(...data),
+    max = Math.max(...data);
+  const pts = data.map((n, i) => [
+    (i * 100) / (data.length - 1 || 1),
+    36 - (30 * (n - min)) / (max - min || 1),
+  ]);
+  if (bars)
+    return (
+      <svg viewBox="0 0 100 44">
+        {data.map((v, i) => (
+          <rect
+            key={i}
+            x={i * 7.3}
+            width="4.5"
+            rx="2"
+            y={43 - (40 * v) / (max || 1)}
+            height={(40 * v) / (max || 1)}
+            fill="currentColor"
+          />
+        ))}
+      </svg>
+    );
+  let path = "M" + pts[0];
+  pts.slice(1).forEach(([x, y], i) => {
+    let [a, b] = pts[i];
+    path +=
+      " C" + (a + 3) + " " + b + " " + (x - 3) + " " + y + " " + x + " " + y;
+  });
+  return (
+    <svg viewBox="0 0 100 44">
+      <defs>
+        <linearGradient id={"g" + max} x2="0" y2="1">
+          <stop stopColor="currentColor" stopOpacity=".26" />
+          <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path d={path + " L100 44 H0Z"} fill={"url(#g" + max + ")"} />
+      <path
+        d={path}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.3"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+const fields = {
+  steps: "Steps",
+  sleep: "Sleep (hours)",
+  weight: "Weight (kg)",
+  hrv: "HRV (ms)",
+  kcal: "Calories (kcal)",
+  protein: "Protein (g)",
+  carbs: "Carbs (g)",
+  fat: "Fat (g)",
+  water: "Water (ml)",
+  ml: "Water (ml)",
+  minutes: "Duration (min)",
+  sport: "Sport",
+  name: "Name",
+  fact: "Fact",
+};
+const forms = {
+  log_meal: ["name", "kcal", "protein", "carbs", "fat"],
+  log_drink: ["ml"],
+  log_strength: ["name", "sport", "minutes"],
+  log_weight: ["weight"],
+  save_note: ["name"],
+  save_memory: ["fact"],
+  log_metrics: ["steps", "sleep", "hrv", "weight"],
+  set_day_targets: ["steps", "water", "kcal", "protein", "carbs", "fat"],
+};
+forms.plan_session = forms.log_strength;
+forms.set_day_types = forms.set_day_targets;
+const title = (r) =>
+  r?.name ||
+  r?.fact ||
+  (r?.tool === "log_drink" ? "Water" : types[r?.tool]?.[0]);
+function description(r) {
+  return (
+    {
+      log_meal: r.kcal + " kcal",
+      log_drink: r.ml + " ml",
+      log_strength: r.minutes + " min",
+      plan_session: r.minutes + " min",
+      log_weight: r.weight + " kg",
+      save_memory: r.kind,
+      save_note: "Note",
+    }[r.tool] || r.author
+  );
+}
+function App() {
+  const [date, setDate] = useState(today),
+    [tab, page] = useState("Overview"),
+    [data, set] = useState(),
+    [modal, show] = useState(),
+    [error, fail] = useState(""),
+    [busy, lock] = useState(false),
+    [query, search] = useState(""),
+    [version, reload] = useState(0);
+  const open = (kind, props = {}) => {
+    fail("");
+    show(kind ? { kind, ...props } : null);
+  };
+  useEffect(() => {
+    let live = true;
+    const load = () =>
+      api("dashboard", { date })
+        .then((d) => live && set(d))
+        .catch((e) => live && fail(e.message));
+    load();
+    let timer = setInterval(load, 12000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [date, version]);
+  useEffect(() => {
+    let f = (e) => {
+      if (e.key === "Escape") open(null);
+    };
+    window.addEventListener("keydown", f);
+    return () => window.removeEventListener("keydown", f);
+  }, []);
+  async function act(tool, args) {
+    if (busy) return;
+    lock(true);
+    fail("");
+    try {
+      let res = await api(tool, args);
+      reload((v) => v + 1);
+      if (res.joined) return location.reload();
+      if (res.code) open("Pairing code", res);
+      else if (res.token) open("Access token", res);
+      else if (res.duplicate) open("Already logged");
+      else if (tool === "revoke") open("Connections");
+      else open(null);
+    } catch (e) {
+      fail(e.message);
+    } finally {
+      lock(false);
+    }
+  }
+  if (!data) return <center>{error || "Loading Forma…"}</center>;
+  const { goals: g, values: v, items, rows, agents, history } = data;
+  const lastSync = agents
+    .filter((a) => a.last_sync)
+    .sort((a, b) => b.last_sync.localeCompare(a.last_sync))[0];
+  const demo = history.some((h) => h.author === "Sample data");
+  const metrics = [
+    ["sleep", "Sleep", Moon, "purple", sleep(v.sleep), ""],
+    ["hrv", "HRV", HeartPulse, "pink", v.hrv ?? "—", "ms"],
+    ["weight", "Weight", Scale, "green", v.weight ?? "—", "kg"],
+    ["ml", "Hydration", Droplets, "blue", +(v.ml / 1000).toFixed(3), "L"],
+  ];
+  const series = (k) =>
+    Array.from({ length: 14 }, (_, i) => {
+      const rs = rows.filter((r) => r.date === shift(date, i - 13));
+      if (k === "ml") return rs.reduce((s, r) => s + (r.ml || 0), 0);
+      return (
+        (k === "weight" &&
+          rs
+            .filter((r) => r.tool === "log_weight")
+            .sort((a, b) => a.time.localeCompare(b.time))
+            .at(-1)?.weight) ||
+        rs.find((r) => r.tool === "log_metrics")?.[k]
+      );
+    });
+  function metric(k, label, Icon, color, value, unit) {
+    const vals = series(k).filter((n) => n != null);
+    return (
+      <button
+        key={k}
+        className={"card metric " + color}
+        onClick={() => open(label, { k })}
+      >
+        <div className="line">
+          <Badge icon={Icon} color={color} />
+          {label}
+        </div>
+        <div className="amount">
+          {value} <small>{unit}</small>
+        </div>
+        {vals.length > 1 && <Spark data={vals} bars={k === "ml"} />}
+      </button>
+    );
+  }
+  const entry = (r, full = false) => (
+    <button key={r.id} className="row" onClick={() => open("Entry", { r })}>
+      <Badge icon={types[r.tool][1]} color={types[r.tool][2]} />
+      <div className="grow">
+        {title(r)}
+        <small>
+          {full && r.date ? fmt(r.date) + " · " : ""}
+          {hour(r.time) || r.author}
+        </small>
+      </div>
+      <span>{description(r)}</span>
+      <ChevronRight size={16} />
+    </button>
+  );
+  const list = items
+    .filter((r) => r.time)
+    .sort((a, b) => b.time.localeCompare(a.time));
+  const panel = (heading, children, action, text = "View all") => (
+    <section className="card panel">
+      <div className="line head">
+        <h2>{heading}</h2>
+        {action && (
+          <button className="link" onClick={action}>
+            {text}
+            <ChevronRight size={15} />
+          </button>
+        )}
+      </div>
+      {children}
+    </section>
+  );
+  const empty = (
+    <div className="empty">
+      <Badge icon={NotebookPen} color="orange" />
+      <h3>No entries yet</h3>
+      <p>
+        Log a workout, meal or measurement, or import a day from Apple Health.
+      </p>
+      <button className="primary" onClick={() => open("Log entry")}>
+        Add entry
+      </button>
+    </div>
+  );
+  const remaining = Math.max(0, g.kcal - v.kcal);
+  const nutrition = panel(
+    "Nutrition",
+    <>
+      <div className="calories">
+        <div
+          className="ring"
+          style={{ "--deg": Math.min(360, (v.kcal / g.kcal) * 360) + "deg" }}
+        >
+          <Flame size={30} />
+        </div>
+        <div>
+          <strong>{number(v.kcal)}</strong> <span>/ {number(g.kcal)} kcal</span>
+          <small>{number(remaining)} kcal remaining</small>
+        </div>
+      </div>
+      {["protein", "carbs", "fat"].map((k) => (
+        <div className={"macro " + k} key={k}>
+          <div className="line">
+            {k}
+            <span>
+              <b>{number(v[k])}</b> / {g[k]} g
+            </span>
+          </div>
+          <div className="track">
+            <i style={{ width: Math.min(100, (v[k] / g[k]) * 100) + "%" }} />
+          </div>
+        </div>
+      ))}
+    </>,
+    () => open("set_day_targets"),
+    "Edit targets",
+  );
+  const logs = panel(
+    tab === "Training"
+      ? "Workouts"
+      : tab === "Nutrition"
+        ? "Meals & water"
+        : "Daily log",
+    (() => {
+      let ls = list.filter((r) =>
+        tab === "Training"
+          ? ["log_strength", "plan_session"].includes(r.tool)
+          : tab === "Nutrition"
+            ? ["log_meal", "log_drink"].includes(r.tool)
+            : true,
+      );
+      return ls.length
+        ? ls.slice(0, tab === "Overview" ? 5 : undefined).map((r) => entry(r))
+        : empty;
+    })(),
+    () => open("Daily log"),
+  );
+  const m = modal?.kind,
+    r = modal?.r;
+  function submit(e) {
+    e.preventDefault();
+    const fd = new FormData(e.target),
+      p = Object.fromEntries(fd);
+    if (m === "Connections")
+      return act("grant", { name: p.name, scopes: fd.getAll("scopes") });
+    for (const key in p)
+      if (p[key] === "") delete p[key];
+      else if (
+        !["date", "time", "name", "sport", "kind", "fact", "exercise"].includes(
+          key,
+        )
+      )
+        p[key] = Number(p[key]);
+    if (p.exercise)
+      p.exercises = [
+        {
+          name: p.exercise,
+          sets: [
+            { count: p.count || 1, reps: p.reps || 1, weight_kg: p.load || 0 },
+          ],
+        },
+      ];
+    for (const key of ["exercise", "count", "reps", "load"]) delete p[key];
+    act(m, p);
+  }
+  const details = r && history.find((h) => h.key === r.id);
+  return (
+    <>
+      <header>
+        <div className="wrap bar">
+          <button className="brand" onClick={() => page("Overview")}>
+            <svg viewBox="0 0 38 32" width="37">
+              <path
+                fill="currentColor"
+                d="M0 29 13 3h8L8 29zm11 0L24 3h8L19 29zm11 0 9-18 4 8-5 10z"
+              />
+            </svg>
+            Forma
+          </button>
+          <nav>
+            {tabs.map((t) => (
+              <button
+                key={t}
+                className={tab === t ? "active" : ""}
+                onClick={() => {
+                  page(t);
+                  search("");
+                }}
+              >
+                {t}
+              </button>
+            ))}
+          </nav>
+          <div className="line tools">
+            <button title="Connections" onClick={() => open("Connections")}>
+              <Plug size={20} />
+              {agents.length > 0 && <i />}
+            </button>
+            <button title="Settings" onClick={() => open("Settings")}>
+              <Settings size={20} />
+            </button>
+            <button className="avatar" onClick={() => open("Settings")}>
+              {demo ? "JD" : "Me"}
+            </button>
+          </div>
+        </div>
+      </header>
+      <main className="wrap">
+        <div className="line heading">
+          <h1>
+            {tab === "Overview"
+              ? date === today
+                ? "Today"
+                : fmt(date, { weekday: "long" })
+              : tab}
+          </h1>
+          {!["Activity", "Memory"].includes(tab) && (
+            <div className="line date">
+              <button
+                aria-label="Previous day"
+                onClick={() => setDate(shift(date, -1))}
+              >
+                <ChevronLeft size={17} />
+              </button>
+              <label>
+                <CalendarDays size={16} />
+                {fmt(date)}
+                <input
+                  type="date"
+                  value={date}
+                  onClick={(e) => e.target.showPicker?.()}
+                  onChange={(e) => e.target.value && setDate(e.target.value)}
+                />
+              </label>
+              <button
+                aria-label="Next day"
+                onClick={() => setDate(shift(date, 1))}
+              >
+                <ChevronRight size={17} />
+              </button>
+            </div>
+          )}
+          <button className="primary" onClick={() => open("Log entry")}>
+            <Plus size={18} />
+            Log entry
+          </button>
+        </div>
+        {tab === "Overview" && (
+          <>
+            <div className="hub">
+              <button onClick={() => open("Connections")}>
+                <Plug size={17} />
+                {lastSync
+                  ? "Last import · " +
+                    new Date(lastSync.last_sync).toLocaleString()
+                  : agents.length
+                    ? agents.length + " connected · No imports yet"
+                    : "Connect Apple Health or an AI coach"}
+              </button>
+              <button onClick={() => open("Coach brief")}>
+                <NotebookPen size={16} />
+                Coach brief
+              </button>
+            </div>
+            <div className="grid upper">
+              <button
+                className="hero"
+                onClick={() => open("Steps", { k: "steps" })}
+              >
+                <div className="line">
+                  <Badge icon={Footprints} color="sun" />
+                  Steps
+                </div>
+                <div className="steps">{number(v.steps)}</div>
+                <div className="goal">of {number(g.steps)} steps</div>
+                <div className="line progress">
+                  <div className="track">
+                    <i
+                      style={{
+                        width:
+                          Math.min(100, ((v.steps || 0) / g.steps) * 100) + "%",
+                      }}
+                    />
+                  </div>
+                  {Math.round(((v.steps || 0) / g.steps) * 100)}%
+                </div>
+              </button>
+              <div className="metrics">{metrics.map((a) => metric(...a))}</div>
+            </div>
+          </>
+        )}
+        {["Overview", "Nutrition"].includes(tab) && (
+          <div className="grid">
+            {logs}
+            {nutrition}
+          </div>
+        )}
+        {tab === "Training" && (
+          <div className="grid">
+            {logs}
+            {panel(
+              "Training history",
+              rows
+                .filter((r) => r.tool === "log_strength")
+                .sort((a, b) => b.date.localeCompare(a.date))
+                .map((r) => entry(r, true)),
+              () => open("plan_session"),
+              "Plan workout",
+            )}
+          </div>
+        )}
+        {tab === "Memory" &&
+          panel(
+            "Memories & notes",
+            <>
+              <input
+                placeholder="Search memories and notes"
+                value={query}
+                onChange={(e) => search(e.target.value)}
+              />
+              {rows
+                .filter(
+                  (r) =>
+                    ["save_memory", "save_note"].includes(r.tool) &&
+                    title(r).toLowerCase().includes(query.toLowerCase()),
+                )
+                .map((r) => entry(r, true))}
+              {!rows.some(
+                (r) =>
+                  ["save_memory", "save_note"].includes(r.tool) &&
+                  title(r).toLowerCase().includes(query.toLowerCase()),
+              ) && empty}
+            </>,
+            () => open("save_memory"),
+            "Add memory",
+          )}
+        {tab === "Activity" &&
+          panel(
+            "Change history",
+            history.length
+              ? history.map((h) => (
+                  <button
+                    className="row"
+                    key={h.seq}
+                    onClick={() => open("Change", { h })}
+                  >
+                    <Badge icon={h.undo ? Undo2 : Activity} color="green" />
+                    <div className="grow">
+                      {h.undo
+                        ? "Undo · "
+                        : h.current?.deleted
+                          ? "Forgot · "
+                          : ""}
+                      {title(h.current || h.prior)}
+                      <small>
+                        {h.author} · {new Date(h.at).toLocaleString()}
+                      </small>
+                    </div>
+                    #{h.seq}
+                    <ChevronRight size={16} />
+                  </button>
+                ))
+              : empty,
+          )}
+        <footer>
+          <button onClick={() => open("Settings")}>
+            <Database size={14} />
+            {demo ? "Sample data · Start fresh" : "Personal workspace"}
+          </button>
+          <button onClick={() => open("Connections")}>
+            <Plug size={15} />
+            Manage connections
+          </button>
+        </footer>
+      </main>
+      {modal && (
+        <div
+          className="overlay"
+          onMouseDown={(e) => e.target === e.currentTarget && open(null)}
+        >
+          <section className="dialog" role="dialog" aria-modal="true">
+            <div className="line head">
+              <h2>{types[m]?.[0] || m}</h2>
+              <button aria-label="Close" onClick={() => open(null)}>
+                <X size={21} />
+              </button>
+            </div>
+            {m === "Log entry" && (
+              <div className="choices">
+                {Object.entries(types).map(([key, [label, icon, color]]) => (
+                  <button key={key} onClick={() => open(key)}>
+                    <Badge icon={icon} color={color} />
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {forms[m] && (
+              <form onSubmit={submit}>
+                <div className="fields">
+                  {m === "save_memory" ? (
+                    <label>
+                      Category
+                      <select name="kind">
+                        {["preference", "context", "constraint", "goal"].map(
+                          (k) => (
+                            <option key={k}>{k}</option>
+                          ),
+                        )}
+                      </select>
+                    </label>
+                  ) : m === "set_day_types" ? (
+                    <label>
+                      Day of week
+                      <select
+                        name="weekday"
+                        defaultValue={new Date(date).getUTCDay()}
+                      >
+                        {"Sunday Monday Tuesday Wednesday Thursday Friday Saturday"
+                          .split(" ")
+                          .map((d, i) => (
+                            <option key={d} value={i}>
+                              {d}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                  ) : (
+                    <label>
+                      Date
+                      <input
+                        type="date"
+                        name="date"
+                        required
+                        defaultValue={date}
+                      />
+                    </label>
+                  )}
+                  {![
+                    "save_memory",
+                    "set_day_targets",
+                    "set_day_types",
+                    "log_metrics",
+                  ].includes(m) && (
+                    <label>
+                      Time
+                      <input
+                        type="time"
+                        name="time"
+                        required
+                        defaultValue={new Date().toTimeString().slice(0, 5)}
+                      />
+                    </label>
+                  )}
+                  {forms[m].map((k) => {
+                    let text = ["fact", "name", "sport"].includes(k);
+                    return (
+                      <label className={text ? "wide" : ""} key={k}>
+                        {m === "save_note" ? "Note" : fields[k]}
+                        <input
+                          name={k}
+                          type={text ? "text" : "number"}
+                          min="0"
+                          step="any"
+                          required={m !== "log_metrics"}
+                          defaultValue={
+                            m.startsWith("set_")
+                              ? g[k]
+                              : k === "sport"
+                                ? "Strength"
+                                : m === "log_metrics"
+                                  ? v[k]
+                                  : undefined
+                          }
+                        />
+                      </label>
+                    );
+                  })}
+                  {forms[m] === forms.log_strength && (
+                    <>
+                      <label className="wide">
+                        Exercise (optional)
+                        <input name="exercise" />
+                      </label>
+                      {["count", "reps", "load"].map((k, i) => (
+                        <label key={k}>
+                          {["Sets", "Reps", "Load (kg)"][i]}
+                          <input type="number" name={k} min="0" step="any" />
+                        </label>
+                      ))}
+                    </>
+                  )}
+                </div>
+                <button disabled={busy} className="primary">
+                  Save
+                </button>
+              </form>
+            )}
+            {m === "Daily log" &&
+              (list.length ? list.map((r) => entry(r)) : empty)}
+            {modal.k && (
+              <>
+                {series(modal.k)
+                  .map((n, i) => (
+                    <div key={i} className="stat">
+                      {fmt(shift(date, i - 13))}
+                      <b>
+                        {modal.k === "sleep" ? sleep(n) : number(n)}{" "}
+                        {{ ml: "ml", hrv: "ms", weight: "kg" }[modal.k]}
+                      </b>
+                    </div>
+                  ))
+                  .reverse()}
+                <button
+                  className="primary"
+                  onClick={() =>
+                    open(
+                      modal.k === "ml"
+                        ? "log_drink"
+                        : modal.k === "weight"
+                          ? "log_weight"
+                          : "log_metrics",
+                    )
+                  }
+                >
+                  Log {m.toLowerCase()}
+                </button>
+              </>
+            )}
+            {r && (
+              <>
+                <h3>{title(r)}</h3>
+                {Object.entries(r)
+                  .filter(
+                    ([k]) =>
+                      !["tool", "source", "id", "name", "fact"].includes(k),
+                  )
+                  .map(([k, v]) => (
+                    <div key={k} className="stat">
+                      {fields[k] || k}
+                      <b>{typeof v === "object" ? JSON.stringify(v) : v}</b>
+                    </div>
+                  ))}
+                {r.fact ? (
+                  <button
+                    className="danger"
+                    onClick={() => act("forget_memory", { id: r.id })}
+                  >
+                    Forget memory
+                  </button>
+                ) : (
+                  <button
+                    className="primary"
+                    onClick={() => open("Change", { h: details })}
+                  >
+                    Review change
+                  </button>
+                )}
+              </>
+            )}
+            {m === "Change" && (
+              <>
+                {["prior", "current"].map((k) => (
+                  <div key={k}>
+                    <h4>{k === "prior" ? "Before" : "After"}</h4>
+                    <pre>
+                      {JSON.stringify(
+                        modal.h[k],
+                        (k, v) =>
+                          ["id", "source"].includes(k) ? undefined : v,
+                        2,
+                      )}
+                    </pre>
+                  </div>
+                ))}
+                {history.find((h) => h.key === modal.h.key).seq ===
+                modal.h.seq ? (
+                  <button
+                    className="primary"
+                    onClick={() => act("undo_change", { seq: modal.h.seq })}
+                  >
+                    <Undo2 size={16} />
+                    Undo change
+                  </button>
+                ) : (
+                  <p>A newer change exists for this entry.</p>
+                )}
+              </>
+            )}
+            {m === "Settings" && (
+              <>
+                <p>
+                  {demo
+                    ? "You’re exploring Forma with sample data. Start fresh before adding personal records."
+                    : "Your private workspace is linked to this browser. Link another browser before clearing cookies."}
+                </p>
+                {[
+                  ["Connections", Plug],
+                  ["Link a browser", Plug],
+                  ["set_day_targets", Target],
+                  ["set_day_types", CalendarDays],
+                  ["Start fresh", Trash2],
+                ].map(([key, I]) => (
+                  <button className="row" key={key} onClick={() => open(key)}>
+                    <I size={18} />
+                    {types[key]?.[0] || key}
+                    <ChevronRight size={16} />
+                  </button>
+                ))}
+                <button
+                  className="row"
+                  onClick={() => {
+                    const a = document.createElement("a");
+                    a.href = URL.createObjectURL(
+                      new Blob([JSON.stringify(data)], {
+                        type: "application/json",
+                      }),
+                    );
+                    a.download = "forma.json";
+                    a.click();
+                    URL.revokeObjectURL(a.href);
+                  }}
+                >
+                  Export data
+                </button>
+              </>
+            )}
+            {m === "Start fresh" && (
+              <>
+                <p>
+                  This permanently removes all records, history and connections
+                  in this browser’s workspace.
+                </p>
+                <button className="danger" onClick={() => act("clear", {})}>
+                  Delete all data
+                </button>
+              </>
+            )}
+            {m === "Coach brief" && (
+              <>
+                <p>
+                  Review these seven days before sharing. Workout names are
+                  included. Notes and memories stay out.
+                </p>
+                <pre>{brief(rows, date)}</pre>
+                <button
+                  className="primary"
+                  onClick={async (e) => {
+                    const el = e.currentTarget;
+                    try {
+                      await navigator.clipboard.writeText(brief(rows, date));
+                      el.textContent = "Copied";
+                    } catch {
+                      fail("Select the text above to copy it manually.");
+                    }
+                  }}
+                >
+                  Copy for my coach
+                </button>
+              </>
+            )}
+            {m === "Link a browser" && (
+              <>
+                <p>
+                  Create a single-use code here, then enter it in Settings →
+                  Link a browser on your other device. It grants full access to
+                  this workspace.
+                </p>
+                <button className="primary" onClick={() => act("pair", {})}>
+                  Create pairing code
+                </button>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    act("join", { code: new FormData(e.target).get("code") });
+                  }}
+                >
+                  <label>
+                    Code from another browser
+                    <input name="code" autoComplete="off" required />
+                  </label>
+                  <p>
+                    Joining replaces this browser’s access to its current
+                    workspace. Export any records first.
+                  </p>
+                  <button className="primary">Join workspace</button>
+                </form>
+              </>
+            )}
+            {m === "Pairing code" && (
+              <>
+                <p>
+                  This code expires in five minutes. Enter it only on your own
+                  device.
+                </p>
+                <pre>{modal.code}</pre>
+              </>
+            )}
+            {m === "Connections" && (
+              <>
+                <h3>ChatGPT & Claude</h3>
+                <p>
+                  Add this URL as a custom MCP connector with OAuth. Approve
+                  read access in this browser after checking the callback
+                  domain.
+                </p>
+                <pre>{location.origin}/mcp</pre>
+                <h3>Grok Bot & other clients</h3>
+                <p>
+                  For clients supporting custom headers, use the same URL with a
+                  separate read token in the Authorization header. Otherwise use
+                  Coach brief.
+                </p>
+                <h3>Apple Health</h3>
+                <p>
+                  Use a write_log token in Shortcuts. POST daily totals with
+                  Authorization set to Bearer followed by your token.
+                </p>
+                <pre>{location.origin}/ingest</pre>
+                <details>
+                  <summary>Shortcut example</summary>
+                  <pre>
+                    {JSON.stringify(
+                      { date, steps: 8432, sleep: 7.5, hrv: 54, weight: 74.2 },
+                      null,
+                      2,
+                    )}
+                  </pre>
+                  <p>
+                    Use local dates, hours, ms and kg. Omit unavailable fields.
+                    Send daily totals, never increments.
+                  </p>
+                </details>
+                {agents.map((a) => (
+                  <div key={a.id} className="row">
+                    <div className="grow">
+                      {a.name}
+                      <small>
+                        {a.owner ? "Full browser access" : a.scopes}
+                      </small>
+                      {a.last_sync && (
+                        <small>
+                          Last import {new Date(a.last_sync).toLocaleString()} ·
+                          Through {a.latest_date}
+                        </small>
+                      )}
+                    </div>
+                    <button onClick={() => open("Revoke access", { a })}>
+                      Revoke
+                    </button>
+                  </div>
+                ))}
+                <form onSubmit={submit}>
+                  <label>
+                    Connection name
+                    <input
+                      name="name"
+                      required
+                      maxLength="48"
+                      placeholder="e.g. Apple Health"
+                    />
+                  </label>
+                  {[
+                    "read",
+                    "write_log",
+                    "write_memory",
+                    "write_plan",
+                    "undo",
+                  ].map((k) => (
+                    <label className="check" key={k}>
+                      <input
+                        type="checkbox"
+                        name="scopes"
+                        value={k}
+                        defaultChecked={k === "read"}
+                      />
+                      {k.replace("_", " ")}
+                    </label>
+                  ))}
+                  <button disabled={busy} className="primary">
+                    Create token
+                  </button>
+                </form>
+              </>
+            )}
+            {m === "Access token" && (
+              <>
+                <p>Copy this token now. It won’t be shown again.</p>
+                <pre>{modal.token}</pre>
+                <button
+                  className="primary"
+                  onClick={async (e) => {
+                    const b = e.currentTarget;
+                    try {
+                      await navigator.clipboard.writeText(modal.token);
+                      b.textContent = "Copied";
+                    } catch {
+                      fail("Select the token above to copy it manually.");
+                    }
+                  }}
+                >
+                  Copy token
+                </button>
+              </>
+            )}
+            {m === "Revoke access" && (
+              <button
+                className="danger"
+                onClick={() => act("revoke", { id: modal.a.id })}
+              >
+                Revoke {modal.a.name}
+              </button>
+            )}
+            {m === "Already logged" && (
+              <p>A matching record already exists. No changes were made.</p>
+            )}
+            {error && <p className="error">{error}</p>}
+          </section>
+        </div>
+      )}
+    </>
+  );
+}
+post("start", { demo: true, date: today })
+  .then(() => createRoot(document.getElementById("root")).render(<App />))
+  .catch((e) => (document.body.textContent = e.message));
