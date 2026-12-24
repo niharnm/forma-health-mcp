@@ -341,6 +341,7 @@ app.use(
   ["/api", "/ingest", "/mcp", "/consent"],
   rateLimit({ windowMs: 60000, limit: 180 }),
 );
+const pairs = new Map();
 function setOwner(req, res, key) {
   res.cookie("forma", key, {
     httpOnly: true,
@@ -421,6 +422,21 @@ app.post("/api/action", (req, res) => {
     a = req.a;
   res.json(
     transaction(() => {
+      if (tool === "pair") {
+        const code = randomBytes(16).toString("hex");
+        pairs.set(hash(code), a.space);
+        setTimeout(() => pairs.delete(hash(code)), 300000).unref();
+        return { code };
+      }
+      if (tool === "join") {
+        const key = hash(str.parse(args.code)),
+          space = pairs.get(key);
+        if (!space || space === a.space)
+          throw Error("Use a valid code from another workspace.");
+        pairs.delete(key);
+        setOwner(req, res, grant(space, "Paired browser", scopes, 1));
+        return { joined: true };
+      }
       if (tool === "grant")
         return {
           token: grant(
@@ -441,6 +457,8 @@ app.post("/api/action", (req, res) => {
       if (tool === "clear") {
         run("DELETE FROM changes WHERE space=?", a.space);
         run("DELETE FROM agents WHERE space=? AND id<>?", a.space, a.id);
+        for (const [key, space] of pairs)
+          if (space === a.space) pairs.delete(key);
         return { ok: true };
       }
       if (tool === "dashboard") {
