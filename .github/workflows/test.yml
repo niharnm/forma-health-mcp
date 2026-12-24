@@ -14,6 +14,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: node sync/build.js
+      - run: CHROMIUM=$(which google-chrome) node scripts/test-setup.js
       - run: node --test sync/test.js
       - run: |
           DB_PATH=:memory: node server.js &
