@@ -219,3 +219,74 @@ test("Official MCP SDK can retrieve a Shortcut upload using a separate read toke
     await client.close();
   }
 });
+
+test("Grok Bot can register its callback set and sign in with PKCE", async () => {
+  const { send, rpc } = setup();
+  const uris = [
+    "cursor://anysphere.cursor-mcp/oauth/callback",
+    "https://www.cursor.com/agents/mcp/oauth/callback",
+    "http://localhost:8787/callback",
+  ];
+  const register = (redirect_uris) =>
+    send("/register", {
+      redirect_uris,
+      token_endpoint_auth_method: "none",
+      client_name: "Cursor",
+    });
+  const response = await register(uris);
+  assert.equal(response.status, 201);
+  const { client_id, redirect_uris } = await response.json();
+  assert.deepEqual(redirect_uris, uris);
+  const verifier = secret();
+  const challenge = await hash(verifier);
+  const authorize = (redirect_uri) =>
+    send(
+      "/authorize?" +
+        new URLSearchParams({
+          client_id,
+          redirect_uri,
+          code_challenge: challenge,
+          code_challenge_method: "S256",
+          response_type: "code",
+          resource: origin + "/api/mcp",
+        }),
+      null,
+      "runner",
+    );
+  for (const uri of uris) {
+    const form = await (await authorize(uri)).text();
+    const id = form.match(/name="id" type="hidden" value="([^"]+)"/)[1];
+    const consent = await send(
+      "/consent",
+      new URLSearchParams({ id }),
+      "runner",
+    );
+    const callback = new URL(consent.headers.get("location"));
+    const code = callback.searchParams.get("code");
+    callback.search = "";
+    assert.equal(callback.href, uri);
+    const tokens = await (
+      await send(
+        "/token",
+        new URLSearchParams({
+          client_id,
+          code,
+          code_verifier: verifier,
+          redirect_uri: uri,
+          grant_type: "authorization_code",
+        }),
+      )
+    ).json();
+    assert.equal((await rpc(tokens.access_token)).status, 200);
+  }
+  assert.equal((await authorize("https://example.org/other")).status, 400);
+  for (const invalid of [
+    "cursor://other/oauth/callback",
+    "cursor://anysphere.cursor-mcp/oauth/callback?x=1",
+    "http://localhost:8787/other",
+    "http://example.org/callback",
+    "https://test.example/#fragment",
+  ]) {
+    assert.equal((await register([...uris, invalid])).status, 400);
+  }
+});

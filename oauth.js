@@ -1,3 +1,4 @@
+import { validCallback } from "./callbacks.js";
 import { mcpAuthRouter } from "@modelcontextprotocol/sdk/server/auth/router.js";
 import {
   InvalidGrantError,
@@ -58,9 +59,8 @@ export function mountOAuth(
       },
       async registerClient(meta) {
         for (const uri of meta.redirect_uris) {
-          const u = new URL(uri);
-          if (u.protocol !== "https:" || u.hash || u.username || u.password)
-            throw new InvalidRequestError("HTTPS callback required");
+          if (!validCallback(uri))
+            throw new InvalidRequestError("Unsupported OAuth callback");
         }
         const client = { ...meta, client_id: randomUUID() };
         run(
@@ -73,6 +73,8 @@ export function mountOAuth(
     },
     async authorize(client, params, res) {
       validResource(params.resource);
+      if (!client.redirect_uris.includes(params.redirectUri))
+        throw new InvalidRequestError("Unregistered redirect URI");
       const host = new URL(params.redirectUri).host;
       const id = remember({
         ...params,

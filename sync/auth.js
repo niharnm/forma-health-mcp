@@ -1,3 +1,4 @@
+import { validCallback } from "../callbacks.js";
 // Sites handles account sign-in. This layer delegates limited access to MCP clients.
 export const json = (v, status = 200, headers = {}) =>
   Response.json(v, { status, headers });
@@ -50,20 +51,6 @@ async function read(db, key, consume = false) {
     .first();
   return row && JSON.parse(row.body);
 }
-function validCallback(s) {
-  try {
-    let u = new URL(s);
-    return (
-      u.protocol === "https:" &&
-      !u.hash &&
-      !u.username &&
-      !u.password &&
-      s.length < 2048
-    );
-  } catch {
-    return false;
-  }
-}
 export async function oauth(req, db, owner) {
   const url = new URL(req.url),
     { origin, pathname: path } = url,
@@ -79,7 +66,10 @@ export async function oauth(req, db, owner) {
       scopes_supported: ["read"],
       bearer_methods_supported: ["header"],
     });
-  if (path === "/.well-known/oauth-authorization-server")
+  if (
+    path === "/.well-known/oauth-authorization-server" ||
+    path === "/.well-known/oauth-authorization-server/api/mcp"
+  )
     return json({
       issuer: origin,
       authorization_endpoint: origin + "/authorize",
