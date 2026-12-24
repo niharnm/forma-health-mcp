@@ -3,3 +3,4 @@ dist/
 *.db*
 scratch/*.png
 .env*
+dist-device/
