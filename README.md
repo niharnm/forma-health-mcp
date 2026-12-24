@@ -2,6 +2,10 @@
 
 **Use the AI you already have as your fitness coach.** Send daily readings from Apple Health, log workouts and meals, and let an assistant you choose read your training history across chats.
 
+**[Open Forma on your phone](https://niharnm.github.io/forma-health-mcp/)** · [Install and back up](docs/iphone.md)
+
+The installable web app works offline after the first load. Log on your device, import a daily Shortcut file, and copy a seven-day coach brief into any chat. Use the self-hosted edition below for live MCP tools and automatic uploads. The public app stores data only in the current browser or installed app.
+
 [Apple Health setup](docs/apple-health.md) · [Connect your AI](docs/connect.md) · [Self-host](#self-host) · [Security](SECURITY.md) · [MIT license](LICENSE)
 
 ![Forma showing sample steps, sleep, HRV, body weight, hydration and nutrition](docs/dashboard.webp)
