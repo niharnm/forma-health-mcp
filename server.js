@@ -1,4 +1,5 @@
 import { rateLimit } from "express-rate-limit";
+import { mountOAuth } from "./oauth.js";
 import { brief } from "./brief.js";
 import express from "express";
 import { DatabaseSync } from "node:sqlite";
@@ -361,6 +362,7 @@ app.use((req, res, next) => {
   next();
 });
 app.get("/healthz", (req, res) => res.json({ ok: true }));
+mountOAuth(app, { db, all, run, hash, grant, transaction, origin });
 app.use(express.json({ limit: "500kb" }));
 app.use(express.static("dist"));
 app.use((req, res, next) => {
@@ -379,6 +381,22 @@ app.use((req, res, next) => {
   const token =
     bearer || req.headers.cookie?.match(/(?:^|; )forma=(fm_[a-f0-9]{64})/)?.[1];
   req.a = token && all("SELECT * FROM agents WHERE token=?", hash(token))[0];
+  if (
+    req.a &&
+    all(
+      "SELECT 1 FROM sessions WHERE agent=? AND expiry<=?",
+      req.a.id,
+      Date.now(),
+    ).length
+  )
+    req.a = null;
+  if (req.path === "/mcp" && (!bearer || !req.a))
+    res.set(
+      "WWW-Authenticate",
+      'Bearer resource_metadata="' +
+        origin +
+        '/.well-known/oauth-protected-resource/mcp"',
+    );
   if (req.path === "/api/start" && req.method === "POST" && !req.a) {
     const key = grant(randomUUID(), "You", scopes, 1);
     setOwner(req, res, key);
