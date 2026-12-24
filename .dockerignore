@@ -1,0 +1,11 @@
+*
+!package*.json
+!index.html
+!main.jsx
+!style.css
+!brief.js
+!oauth.js
+!server.js
+!public
+!public/**
+!docker-start.js
