@@ -25,19 +25,34 @@ button {
   justify-content: center;
   gap: 8px;
   padding: 0;
-  transition: 0.16s;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
-button:hover {
-  opacity: 0.72;
+button:disabled {
+  opacity: 0.58;
+  cursor: default;
+}
+:focus-visible,
+.date label:has(:focus-visible) {
+  outline: 2px solid #246249;
+  outline-offset: 3px;
+}
+nav button:focus-visible {
+  outline-offset: -2px;
 }
 svg {
   flex-shrink: 0;
 }
 .wrap {
-  width: min(1160px, 91%);
+  width: min(
+    1160px,
+    91%,
+    100% - 2 * max(env(safe-area-inset-left), env(safe-area-inset-right))
+  );
   margin: auto;
 }
 header {
+  padding-top: env(safe-area-inset-top);
   background: white;
   border-bottom: 1px solid #e7e8e5;
 }
@@ -184,11 +199,14 @@ h1 {
   gap: 0;
   color: #302620;
 }
-.hero:hover,
-.metric:hover {
-  opacity: 1;
-  box-shadow: 0 3px 14px #29332012;
-  transform: translateY(-2px);
+@media (hover: hover) and (pointer: fine) {
+  button:enabled:hover {
+    opacity: 0.8;
+  }
+  button:is(.hero, .metric):hover {
+    opacity: 1;
+    box-shadow: 0 3px 14px #29332012;
+  }
 }
 .hero .line,
 .metric .line {
@@ -413,9 +431,12 @@ h2 {
   font-weight: 570;
 }
 footer {
-  margin: 22px 0 40px;
+  margin: 22px 0 calc(40px + env(safe-area-inset-bottom));
   font-size: 12px;
   color: #717571;
+}
+html:has(.overlay) {
+  overflow: hidden;
 }
 .overlay {
   position: fixed;
@@ -424,14 +445,18 @@ footer {
   display: grid;
   place-items: center;
   z-index: 5;
-  padding: 15px;
+  padding: max(15px, env(safe-area-inset-top))
+    max(15px, env(safe-area-inset-right)) max(15px, env(safe-area-inset-bottom))
+    max(15px, env(safe-area-inset-left));
+  grid-template-rows: minmax(0, 1fr);
 }
 .dialog {
   background: white;
   padding: 26px;
   border-radius: 22px;
   width: min(460px, 100%);
-  max-height: 90dvh;
+  max-height: min(90dvh, 100%);
+  overscroll-behavior: contain;
   overflow: auto;
   overflow-wrap: anywhere;
 }
@@ -758,4 +783,134 @@ p {
 }
 .empty p {
   margin: 8px 0 18px;
+}
+
+/* Expand touch targets without shifting neighboring controls. */
+@media (pointer: coarse) {
+  input,
+  select {
+    font-size: 16px;
+  }
+  .tools button,
+  .date button,
+  .dialog .head button,
+  .link {
+    position: relative;
+  }
+  .tools button::after,
+  .date button::after,
+  .dialog .head button::after,
+  .link::after {
+    content: "";
+    position: absolute;
+    inset: -10px -7px;
+  }
+  nav button {
+    min-height: 40px;
+  }
+}
+@media (max-width: 360px) {
+  .choices,
+  .fields {
+    grid-template-columns: 1fr;
+  }
+  .metric > svg {
+    width: 23%;
+    bottom: 8px;
+  }
+}
+
+@property --deg {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes dialog-in {
+  from {
+    transform: translateY(var(--rise, 12px)) scale(var(--start-scale, 0.975));
+  }
+}
+@keyframes reveal-trend {
+  from {
+    clip-path: inset(-5% 100% -5% -5%);
+  }
+  to {
+    clip-path: inset(-5%);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    --spring: cubic-bezier(0.2, 0.88, 0.32, 1.16);
+    --settle: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  button {
+    transition:
+      transform 320ms var(--spring),
+      opacity 150ms,
+      background-color 180ms,
+      color 180ms,
+      box-shadow 220ms;
+  }
+  button:enabled:active {
+    transform: scale(0.955);
+    transition-duration: 75ms;
+  }
+  button:is(.hero, .metric, .row):active {
+    transform: scale(0.985);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .hero:hover,
+    .metric:hover {
+      transform: translateY(-2px);
+    }
+    .link svg,
+    button.row > svg:last-child {
+      transition: transform 280ms var(--spring);
+    }
+    .link:hover svg,
+    button.row:hover > svg:last-child {
+      transform: translateX(2px);
+    }
+  }
+  .overlay {
+    animation: fade-in 160ms ease-out;
+  }
+  .dialog {
+    animation: dialog-in 360ms var(--spring);
+  }
+  @media (max-width: 560px) {
+    .dialog {
+      --rise: 32px;
+      --start-scale: 1;
+    }
+  }
+  .metric > svg {
+    animation: reveal-trend 580ms var(--settle);
+  }
+  .track i {
+    transition: width 550ms var(--settle);
+  }
+  .ring {
+    transition: --deg 650ms var(--settle);
+  }
+  @starting-style {
+    .track i {
+      width: 0 !important;
+    }
+    .ring {
+      --deg: 0deg !important;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button:enabled:active {
+    opacity: 0.7;
+  }
 }
