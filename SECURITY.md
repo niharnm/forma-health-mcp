@@ -13,3 +13,7 @@ Report security issues privately to the repository maintainer using GitHub priva
 ## Device edition
 
 The public GitHub Pages build uses browser storage without app-level encryption. It never posts your entries to the MCP server. GitHub serves the app files and receives normal hosting request metadata. As with other web apps, scripts running on the same origin can access that origin's browser storage. For stronger isolation use your own dedicated HTTPS origin with a trusted build. Keep local exports private and protect your device with a passcode.
+
+## Hosted edition
+
+Read [Sync privacy and permissions](docs/sync.md#what-you-share). The Sync worker depends on the ChatGPT Sites gateway to supply authenticated identity headers and remove untrusted ones. Never expose this worker directly on an origin where callers can set identity headers. The OAuth endpoints delegate read-only MCP access to a signed-in user’s fitness records. The upload endpoint accepts a separate write token. Provider and operator access, hosting quotas and retention limits apply.
