@@ -13,6 +13,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - run: node sync/build.js
+      - run: node --test sync/test.js
       - run: |
           DB_PATH=:memory: node server.js &
           curl --retry 10 --retry-connrefused http://localhost:3000/healthz
