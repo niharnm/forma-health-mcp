@@ -9,3 +9,7 @@ Operate this as a personal service. Anyone who can reach the dashboard can creat
 - This is not a medical device or a service for regulated clinical data. No independent security review has been performed.
 
 Report security issues privately to the repository maintainer using GitHub private vulnerability reporting where available. Never include real health records in issues.
+
+## Device edition
+
+The public GitHub Pages build uses browser storage without app-level encryption. It never posts your entries to the MCP server. GitHub serves the app files and receives normal hosting request metadata. As with other web apps, scripts running on the same origin can access that origin's browser storage. For stronger isolation use your own dedicated HTTPS origin with a trusted build. Keep local exports private and protect your device with a passcode.
