@@ -272,14 +272,17 @@ app.post("/api/action", (req, res) => {
         setOwner(req, res, grant(space, "Paired browser", scopes, 1));
         return { joined: true };
       }
-      if (tool === "grant")
+      if (tool === "grant") {
+        const token = grant(
+          a.space,
+          str.max(48).parse(args.name),
+          z.array(z.enum(scopes)).min(1).parse(args.scopes),
+        );
         return {
-          token: grant(
-            a.space,
-            str.max(48).parse(args.name),
-            z.array(z.enum(scopes)).min(1).parse(args.scopes),
-          ),
+          token,
+          id: all("SELECT id FROM agents WHERE token=?", hash(token))[0].id,
         };
+      }
       if (tool === "revoke") {
         run(
           "DELETE FROM agents WHERE space=? AND id=? AND id<>?",
