@@ -27,7 +27,7 @@ The web app cannot access HealthKit directly. Each person configures one automat
 6. Run the shortcut while unlocked and approve Health and network access. Confirm the date and steps against Health in the hosted dashboard. A successful response includes `imported` and `date`. Repeating unchanged data returns zero new entries.
 7. In **Shortcuts → Automation**, choose **Time of Day**, daily in the evening. Select **Run Immediately** where supported and run Sync Forma. Removing Show Result avoids a daily prompt. Locked devices, Health permissions and iOS restrictions may interrupt execution. Check the last import under Connections and rerun manually if necessary.
 
-Optional [JSON fields and workout format](apple-health.md#optional-fields) include sleep in hours, HRV in ms and weight in kg. Send daily totals rather than increments. Only include measurements you want to share. A 401 means a missing, expired or revoked token. A 403 usually indicates a read token was used for uploads.
+For automatic backfill, follow the [three-day Shortcut recipe](apple-health.md#rolling-three-day-sync). Optional [JSON fields and workout format](apple-health.md#optional-fields) include sleep in hours, HRV in ms and weight in kg. Send daily totals rather than increments. Only include measurements you want to share. A 401 means a missing, expired or revoked token. A 403 usually indicates a read token was used for uploads.
 
 ## Connect an assistant
 
@@ -48,3 +48,14 @@ Ask your assistant to call `get_coach_brief` with today's local date and seven d
 Read permission covers all active measurements, workout names and sets, meals, water and targets. Private notes, memories, planned sessions and change history stay outside these six tools. A provider may retain previous results. Revoke a connection in the dashboard to stop further access. Settings → Start fresh clears hosted records, history and tokens.
 
 This is an independent community beta on ChatGPT Sites and Cloudflare D1. The operator can access hosted data. There is no end-to-end encryption. Use the offline edition if you prefer not to upload your data. The hosted log currently accepts up to 1.5 MB of serialized records including undo history per account. Shared hosting limits also apply. Export regularly. No medical use or uptime guarantees.
+
+## Check freshness and log from chat
+
+Upgrade existing Shortcuts using the [rolling three-day recipe](apple-health.md#rolling-three-day-sync). Send a timezone to anchor timestamps and default ranges. Without a saved timezone, range queries default to UTC. Explicit local dates are preserved.
+
+- Ask for `get_daily_metrics` with a date or inclusive from/to (up to 366 days, default seven ending today). It returns a days array with steps, active_calories (kcal), sleep (hours), resting_hr (bpm), hrv (ms) and weight (kg). Unknown measurements are null. Zero is a measurement.
+- Compare account and per-day `last_synced_at`. A null day stamp means no retained receipt for that day, including older imports made before this feature. Forma keeps the 366 most recent dates. The server sees successful uploads only. Check received_fields and missing_fields for the latest upload, even if earlier or manual values remain. Chat writes never advance the sync time.
+- Ask for `get_trends` with an end date in `to`. Its seven_day summary includes averages, counts of measured days and logged workouts. Both trends and daily metrics now return an object with a days array. Update clients that previously consumed bare arrays.
+- For optional writes, reconnect with OAuth and choose **Allow read and logging** instead of read access. Refresh the assistant’s tools. Clients supporting private headers can use a separate **coach** token from Connections. Revoke unused grants. Existing read tokens stay read-only.
+- Use `log_weight` with weight and unit (lb or kg). For `log_workout` or `log_strength_session`, supply name, minutes and optional exercises. For example, an exercise can be `{"name":"Row","sets":[{"count":3,"reps":8,"weight":40,"unit":"lb"}]}`. Supply local date and time or an offset timestamp. The timezone argument overrides the saved zone. Storage uses kg.
+- Use `set_goals` with steps, protein, carbs, fat, kcal or water. Only supplied targets change. Omit date for recurring defaults. Weekday rules take priority over defaults and date-specific goals take priority over both. These tools update Forma only.
