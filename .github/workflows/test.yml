@@ -15,6 +15,7 @@ jobs:
       - run: npm run build
       - run: node sync/build.js
       - run: CHROMIUM=$(which google-chrome) node scripts/test-setup.js
+      - run: CHROMIUM=$(which google-chrome) node scripts/test-oauth-return.js
       - run: node --test sync/test.js
       - run: |
           DB_PATH=:memory: node server.js &
