@@ -45,6 +45,8 @@ const workout = {
 const metrics = {
   ...date,
   steps: num.int().optional(),
+  active_calories: num.optional(),
+  resting_hr: positive.optional(),
   sleep: num.max(24).optional(),
   hrv: num.optional(),
   weight: positive.optional(),
@@ -57,7 +59,7 @@ const schema = {
     days: z.number().int().min(1).max(30).default(7),
   },
   get_workouts: range,
-  get_daily_metrics: range,
+  get_daily_metrics: { ...range, date: day.optional() },
   get_trends: range,
   get_strength_history: range,
   get_memory: {},
