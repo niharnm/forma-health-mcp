@@ -83,6 +83,7 @@ const schema = {
   log_strength: workout,
   log_weight: { ...time, weight: positive },
   plan_session: workout,
+  set_goals: targets,
   set_day_targets: { ...date, ...targets },
   set_day_types: { weekday: z.number().int().min(0).max(6), ...targets },
   undo_change: { seq: positive.int() },
@@ -101,7 +102,11 @@ const defaults = {
 function summary(rows, date) {
   const items = rows.filter((r) => r.date === date);
   const goals = { ...defaults };
-  for (const id of ["weekday" + new Date(date).getUTCDay(), "targets" + date])
+  for (const id of [
+    "goals",
+    "weekday" + new Date(date).getUTCDay(),
+    "targets" + date,
+  ])
     for (const k in defaults)
       goals[k] = rows.find((r) => r.id === id)?.[k] ?? goals[k];
   const values = { ...items.find((r) => r.tool === "log_metrics") };
@@ -154,10 +159,14 @@ function writeRecord(a, tool, p, rows, change) {
     if (match?.deleted) throw Error("This memory was forgotten");
     if (match && active(match)) return { duplicate: true };
   }
+  if (tool === "set_goals") id = "goals";
   if (tool === "set_day_targets") id = "targets" + p.date;
   if (tool === "set_day_types") id = "weekday" + p.weekday;
   if (tool === "log_metrics") id = "metrics" + p.date;
-  if (/^(set_|log_metrics)/.test(tool) && Object.keys(p).length < 2)
+  if (
+    /^(set_|log_metrics)/.test(tool) &&
+    Object.keys(p).length < (tool === "set_goals" ? 1 : 2)
+  )
     throw Error("Enter at least one value");
   const record = {
     ...rows.find((r) => r.id === id),

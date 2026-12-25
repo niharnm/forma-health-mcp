@@ -41,6 +41,7 @@ const types = {
   save_memory: ["Memory", Brain, "purple"],
   plan_session: ["Plan workout", CalendarPlus, "green"],
   set_day_targets: ["Daily targets", Target, "orange"],
+  set_goals: ["Default goals", CalendarDays, "blue"],
   set_day_types: ["Weekly rule", CalendarDays, "blue"],
 };
 let local = new Date(),
@@ -1170,7 +1171,9 @@ function App() {
                 <p>
                   Add this URL as a custom MCP connector with OAuth. Approve
                   read access in this browser after checking the callback
-                  domain.
+                  domain. For optional chat logging, choose Allow read and
+                  logging when connecting to Forma Sync. A coach token can also
+                  log weight, workouts and change goals.
                 </p>
                 <pre>
                   {location.origin}
@@ -1277,7 +1280,7 @@ function App() {
                     />
                   </label>
                   {(hosted
-                    ? ["read", "write_log"]
+                    ? ["read", "write_log", "coach"]
                     : [
                         "read",
                         "write_log",

@@ -23,6 +23,7 @@ const allowed = new Set([
   "save_memory",
   "forget_memory",
   "plan_session",
+  "set_goals",
   "set_day_targets",
   "set_day_types",
 ]);
@@ -38,7 +39,7 @@ function openDatabase() {
     });
   return database;
 }
-export function apply(store, history, tool, args) {
+export function apply(store, history, tool, args, actor = device) {
   const latest = new Map(history.map((h) => [h.key, h]));
   function change(agent, key, current, undo = null) {
     const h = {
@@ -114,7 +115,7 @@ export function apply(store, history, tool, args) {
       date: daily.date,
     };
   }
-  return write(tool, args);
+  return write(tool, args, actor);
 }
 export async function localPost(path, { tool, args }) {
   const db = await openDatabase();
