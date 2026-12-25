@@ -51,6 +51,25 @@ async function read(db, key, consume = false) {
     .first();
   return row && JSON.parse(row.body);
 }
+function signInPage(ticket) {
+  const returnPath = "/connect/resume/" + ticket;
+  return html(
+    `<h1>Sign in to connect</h1><p>Sign in to Forma Sync, then review the read access requested by your assistant. Keep this window open through both steps.</p><a class="cta" target="_top" href="/signin-with-chatgpt?return_to=${encodeURIComponent(returnPath)}">Sign in with ChatGPT</a>`,
+  );
+}
+function expired() {
+  return html(
+    "<h1>This connection link has expired or was already used</h1><p>Return to your assistant and retry the existing connector to start a fresh sign-in.</p>",
+    410,
+  );
+}
+async function consentPage(db, owner, request) {
+  const id = secret();
+  await save(db, "request:" + id, { ...request, owner }, 300000);
+  return html(
+    `<h1>Share fitness records?</h1><p>Check that <b>${esc(request.host)}</b> belongs to the assistant you are connecting. It will be able to read all active workouts, meals, measurements and targets, including their names. Notes, memories and edit history stay private.</p><p>Revoke access in Connections at any time. Your assistant’s provider may keep data it has already received.</p><form method="post" action="/consent"><input name="id" type="hidden" value="${id}"><button>Allow read access</button><a href="/">Cancel</a></form><small>After approval, you’ll return to your assistant to finish connecting.</small>`,
+  );
+}
 export async function oauth(req, db, owner) {
   const url = new URL(req.url),
     { origin, pathname: path } = url,
@@ -121,7 +140,7 @@ export async function oauth(req, db, owner) {
       201,
     );
   }
-  if (!post && path === "/authorize") {
+  if (req.method === "GET" && path === "/authorize") {
     const p = Object.fromEntries(url.searchParams),
       client = await read(db, "client:" + p.client_id);
     if (
@@ -134,30 +153,27 @@ export async function oauth(req, db, owner) {
         p.scope.split(" ").some((s) => !["read", "offline_access"].includes(s)))
     )
       return fail();
-    if (!owner)
-      return html(
-        '<h1>Sign in to connect</h1><p>Sign in to Forma in this browser, then restart the connection from your assistant.</p><a class="cta" target="_top" href="/signin-with-chatgpt">Sign in with ChatGPT</a>',
-      );
-    const id = secret(),
-      host = new URL(p.redirect_uri).host;
-    await save(
-      db,
-      "request:" + id,
-      {
-        owner,
-        ...{
-          client: p.client_id,
-          callback: p.redirect_uri,
-          challenge: p.code_challenge,
-          state: p.state,
-          host,
-        },
-      },
-      300000,
-    );
-    return html(
-      `<h1>Share fitness records?</h1><p>Check that <b>${esc(host)}</b> belongs to the assistant you are connecting. It will be able to read all active workouts, meals, measurements and targets, including their names. Notes, memories and edit history stay private.</p><p>Revoke access in Connections at any time. Your assistant’s provider may keep data it has already received.</p><form method="post" action="/consent"><input name="id" type="hidden" value="${id}"><button>Allow read access</button><a href="/">Cancel</a></form>`,
-    );
+    // Keep the client's state and PKCE challenge on the server across Sites login.
+    const request = {
+      client: p.client_id,
+      callback: p.redirect_uri,
+      challenge: p.code_challenge,
+      state: p.state,
+      host: new URL(p.redirect_uri).host,
+    };
+    if (owner) return consentPage(db, owner, request);
+    const ticket = secret();
+    await save(db, "login:" + ticket, request, 600000);
+    return signInPage(ticket);
+  }
+  if (req.method === "GET" && path.startsWith("/connect/resume/")) {
+    const ticket = path.slice("/connect/resume/".length);
+    if (!/^[a-f0-9]{64}$/.test(ticket)) return expired();
+    // A preview, interrupted sign-in or signed-out browser must not use up the ticket.
+    if (!owner) return signInPage(ticket);
+    const request = await read(db, "login:" + ticket, true);
+    if (!request) return expired();
+    return consentPage(db, owner, request);
   }
   if (post && path === "/consent") {
     if (!owner || req.headers.get("origin") !== origin) return fail();
@@ -166,7 +182,8 @@ export async function oauth(req, db, owner) {
       "request:" + (await req.formData()).get("id"),
       true,
     );
-    if (!p || p.owner !== owner) return fail();
+    if (!p) return expired();
+    if (p.owner !== owner) return fail();
     const code = secret(),
       target = new URL(p.callback);
     await save(db, "code:" + code, p, 90000);
