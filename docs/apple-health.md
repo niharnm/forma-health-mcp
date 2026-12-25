@@ -32,3 +32,28 @@ Only send measured fields. Send daily totals, never increments. All dates and ti
 For body mass, sort samples newest first, limit to one and convert to kg. For HRV, use the day's average in milliseconds. For sleep, use the night ending on the selected date. Sum nonoverlapping asleep intervals from one source in hours, excluding awake and in-bed records. Do not add sleep stages to a total that already includes them. Check totals against Health before scheduling.
 
 A 401 means the token is invalid or revoked. A 400 can indicate missing write_log or an invalid field. Check numeric values, date and time formats. Imports are transactional. Similar workouts with matching sport, starts within three minutes and durations within 10% keep the first entry. To correct a workout, undo it in Activity and send the corrected entry. A manual weight log takes precedence over an imported daily weight.
+
+## Rolling three-day sync
+
+This recipe works on Forma Sync and self-hosted servers. Keep the existing upload URL and private Authorization header. The phone must actually read three days. Updating Forma alone cannot change a saved Shortcut.
+
+1. Save **Current Date** once. Add **Repeat 3 Times**. Inside the loop, use **Calculate** for `3 − Repeat Index` to get offsets 2, 1, 0. Use **Adjust Date** to subtract the offset in calendar days from the saved date.
+2. Use **Adjust Date → Get Start of Day** for that result. Add one calendar day to get the next midnight. Format the start in local time as `yyyy-MM-dd`. Use the same timezone for all fields, including workout dates and times. Add a Text field named `timezone` with the IANA name shown in setup, such as `Europe/Paris`. Update it if you change zones. Calendar days handle daylight saving transitions.
+3. Inside Repeat, create a **new Dictionary** with date and timezone. Run the Health searches for that day only. Include samples starting at or after the start and before the next midnight. For sleep, group by wake date and include the preceding evening. For Active Energy sum kcal as `active_calories`. For Resting Heart Rate average bpm as `resting_hr`. See the other fields above.
+4. Use **If** the search has results before calculating each measurement. Use **Set Dictionary Value** and keep the updated dictionary for the next field. Skip missing keys. Send the date even when no samples exist. Never reuse yesterday’s variables or send a synthetic zero.
+5. Within Repeat, send each dictionary as JSON to the same URL. One way is to pass the dictionary through **Get Text from Input**, then use that text as the File body with Content-Type `application/json`. Check each response with Show Result. For a single atomic request instead, collect the daily dictionaries without timezone in a list and POST the following shape after End Repeat.
+
+```json
+{
+  "timezone": "Europe/Paris",
+  "days": [
+    {"date":"2026-12-21","steps":6400,"sleep":7.2},
+    {"date":"2026-12-22","steps":8200,"active_calories":400,"resting_hr":58},
+    {"date":"2026-12-23","steps":0,"weight":null}
+  ]
+}
+```
+
+6. Run unlocked and verify all three dates. Remove Show Result. Choose **Shortcuts → Automation → Time of Day → 8:30 PM → Daily → Run Immediately** and select Sync Forma. Optionally add **Sleep → Waking Up** or a morning time for recovery readings. If Health access fails while locked, run again after unlocking.
+
+A batch accepts one to three distinct dates. A later total replaces that field for the day. Null or omitted fields leave older measurements intact. Send an empty workouts array only if you checked for workouts. The service records the latest successful upload time in UTC with a Z suffix and stores the supplied timezone separately. An unchanged upload refreshes this receipt without duplicating measurements.

@@ -6,9 +6,9 @@
 
 | Edition | Best for | Where records live |
 | --- | --- | --- |
-| [Forma Sync](docs/sync.md) | Scheduled iPhone Shortcut uploads and six read-only MCP tools without managing a server | Hosted beta, sign in with ChatGPT |
+| [Forma Sync](docs/sync.md) | Scheduled iPhone Shortcut uploads and six read tools plus four optional coaching tools without managing a server | Hosted beta, sign in with ChatGPT |
 | [Device](docs/iphone.md) | Offline logging, file imports and manual coach briefs | Your browser or installed app |
-| [Self-hosted](#self-host) | Full control and 21 tools including writes | Your SQLite database |
+| [Self-hosted](#self-host) | Full control and 24 tools including writes | Your SQLite database |
 
 The hosted service uses `https://forma-health-sync.roamingbluff64.chatgpt.site/api/mcp`. Each person authorizes their own assistant and sets up their own Shortcut. Device records stay local unless you explicitly import a backup. [Hosted privacy details](https://forma-health-sync.roamingbluff64.chatgpt.site/privacy)
 
@@ -69,7 +69,7 @@ For a remote installation use HTTPS, set `PUBLIC_URL` to the exact public origin
 - Set weekday targets and override individual dates. Importing the same measurements twice leaves the log unchanged.
 - See the last successful import per connection and the most recent date received.
 
-[All 21 MCP tools and permissions](docs/connect.md) · [Mobile screenshot](docs/phone.webp) · [Design research](docs/research.md)
+[All 24 MCP tools and permissions](docs/connect.md) · [Mobile screenshot](docs/phone.webp) · [Design research](docs/research.md)
 
 ## Privacy and limits
 
