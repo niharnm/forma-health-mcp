@@ -130,7 +130,7 @@ test("Delegated consent is account-bound and uses single-use codes and rotating 
   async function consent(owner) {
     const form = await (await send("/authorize?" + query, null, "a")).text();
     const id = form.match(/name="id" type="hidden" value="([^"]+)"/)[1];
-    return send("/consent", new URLSearchParams({ id }), owner);
+    return send("/consent", new URLSearchParams({ id, logging: "yes" }), owner);
   }
   assert.equal((await consent("b")).status, 400);
   const target = new URL((await consent("a")).headers.get("location"));
@@ -160,6 +160,11 @@ test("Delegated consent is account-bound and uses single-use codes and rotating 
       }),
     );
   const next = await (await refresh()).json();
+  assert.equal(next.scope, "read coach");
+  assert.equal(
+    (await (await rpc(next.access_token)).json()).result.tools.length,
+    10,
+  );
   assert.equal((await refresh()).status, 400);
   assert.equal((await rpc(t.access_token)).status, 401);
   assert.equal((await rpc(next.access_token)).status, 200);
@@ -409,4 +414,79 @@ test("Three local dates distinguish missing uploads, partial updates and measure
   assert.equal(seven_day.averages.steps, 250);
   assert.equal(seven_day.sample_days.sleep, 1);
   assert.equal(seven_day.workouts_completed, 1);
+});
+
+test("Only an opted-in coach can write, with local dates, converted loads and recurring goals", async () => {
+  const { action, rpc, send } = setup();
+  const token = async (scope) =>
+    (
+      await (
+        await action("chat", "grant", { name: "test", scopes: [scope] })
+      ).json()
+    ).token;
+  const read = await token("read"),
+    coach = await token("coach"),
+    writer = await token("write_log");
+  const call = async (name, args, token = coach) =>
+    (await (await rpc(token, "tools/call", { name, arguments: args })).json())
+      .result;
+  const value = async (...args) =>
+    JSON.parse((await call(...args)).content[0].text);
+  assert.equal((await call("set_goals", { steps: 8000 }, read)).isError, true);
+  assert.equal(
+    (await call("save_note", { name: "test", date, time: "08:22" })).isError,
+    true,
+  );
+  assert.equal(
+    (await send("/ingest", { date, steps: 0 }, null, coach)).status,
+    403,
+  );
+  const sync = await (
+    await send(
+      "/ingest",
+      { date, timezone: "America/Los_Angeles", steps: 42 },
+      null,
+      writer,
+    )
+  ).json();
+  const timestamp = "2026-12-24T03:15:00Z";
+  await value("log_weight", { timestamp, weight: 150, unit: "lb" });
+  await value("log_strength_session", {
+    timestamp,
+    name: "Gym",
+    minutes: 45,
+    exercises: [
+      {
+        name: "Squat",
+        sets: [
+          { count: 3, reps: 5, weight: 100, unit: "lb" },
+          { reps: 2, weight: 50, unit: "kg" },
+        ],
+      },
+    ],
+  });
+  await value("log_workout", {
+    timestamp,
+    name: "Run",
+    sport: "Running",
+    minutes: 15,
+  });
+  await value("set_goals", { protein: 120, carbs: 210, fat: 70, steps: 9000 });
+  await value("set_goals", { date, steps: 8000 });
+  const d = await value("get_day", { date }, read);
+  assert.equal(d.goals.steps, 8000);
+  assert.equal(d.goals.protein, 120);
+  assert.equal(
+    (await value("get_day", { date: "2026-12-25" })).goals.steps,
+    9000,
+  );
+  assert.equal(d.values.weight, 68.03886);
+  assert.equal(d.last_synced_at, sync.last_synced_at);
+  assert.equal(d.metrics.workouts_completed, 2);
+  const lift = d.items.find((r) => r.name === "Gym");
+  assert.equal(lift.time, "19:15");
+  assert.deepEqual(
+    lift.exercises[0].sets.map((s) => s.weight_kg),
+    [45.35924, 50],
+  );
 });

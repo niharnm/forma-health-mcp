@@ -50,7 +50,7 @@ test("Forma browser, ingestion and MCP integration", async (t) => {
     "undo",
   ]);
   const b = await connect("reader", ["read"]);
-  assert.equal((await a.client.listTools()).tools.length, 21);
+  assert.equal((await a.client.listTools()).tools.length, 24);
   assert.ok(
     !(await b.client.listTools()).tools.some((t) => t.name === "log_weight"),
   );

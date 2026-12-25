@@ -1,7 +1,14 @@
 import { active, day, str, schema, summary, writeRecord } from "./records.js";
 import { rateLimit } from "express-rate-limit";
 import { mountOAuth } from "./oauth.js";
-import { upload, receive, report } from "./health.js";
+import {
+  upload,
+  receive,
+  report,
+  chat,
+  chatEntry,
+  chatDescriptions,
+} from "./health.js";
 import express from "express";
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes, createHash, randomUUID } from "node:crypto";
@@ -357,7 +364,7 @@ app.post("/ingest", (req, res) => {
 });
 app.post("/mcp", async (req, res) => {
   const server = new McpServer({ name: "forma", version: "1.0.0" });
-  for (const [tool, inputSchema] of Object.entries(schema)) {
+  for (const [tool, inputSchema] of Object.entries({ ...schema, ...chat })) {
     if (
       !req.a.scopes.split(",").includes(permission(tool)) ||
       (tool === "undo_change" && !req.a.scopes.includes("read"))
@@ -368,8 +375,9 @@ app.post("/mcp", async (req, res) => {
       {
         inputSchema,
         description:
+          chatDescriptions[tool] ??
           tool.replaceAll("_", " ") +
-          ". Dates YYYY-MM-DD, local time HH:mm, weight kg, sleep hours, HRV ms, water ml, macros g, Sunday = 0.",
+            ". Dates YYYY-MM-DD, local time HH:mm, weight kg, sleep hours, HRV ms, water ml, macros g, Sunday = 0.",
         annotations: {
           readOnlyHint: permission(tool) === "read" && tool !== "get_updates",
           destructiveHint: /^(undo|forget|set_|log_metrics)/.test(tool),
@@ -382,7 +390,14 @@ app.post("/mcp", async (req, res) => {
               {
                 type: "text",
                 text: JSON.stringify(
-                  transaction(() => execute(req.a, tool, input)),
+                  transaction(() =>
+                    Object.hasOwn(chat, tool)
+                      ? execute(
+                          req.a,
+                          ...chatEntry(tool, input, metadata(req.a.space)),
+                        )
+                      : execute(req.a, tool, input),
+                  ),
                 ),
               },
             ],

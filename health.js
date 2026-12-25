@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { day, metrics, workout, summary } from "./records.js";
+import { day, metrics, workout, summary, schema } from "./records.js";
 import { brief } from "./brief.js";
 
 export const zone = z
@@ -143,4 +143,92 @@ export function report(rows, tool, p, meta) {
     return d;
   });
   return { ...info, days, ...(tool === "get_trends" ? { seven_day } : {}) };
+}
+
+const when = {
+  date: day.optional(),
+  time: z.iso.time({ precision: -1 }).optional(),
+  timestamp: z.iso.datetime({ offset: true }).optional(),
+  timezone: zone.optional(),
+};
+const unit = z.enum(["lb", "kg"]);
+const session = {
+  ...when,
+  name: workout.name,
+  minutes: workout.minutes,
+  unit: unit.default("kg"),
+  exercises: z
+    .array(
+      z.strictObject({
+        name: workout.name,
+        sets: z
+          .array(
+            z.strictObject({
+              count: z.number().int().positive().default(1),
+              reps: z.number().int().positive(),
+              weight: z.number().nonnegative(),
+              unit: unit.optional(),
+            }),
+          )
+          .min(1)
+          .max(100),
+      }),
+    )
+    .max(100)
+    .optional(),
+};
+export const chat = {
+  log_weight: {
+    ...when,
+    weight: z.number().positive(),
+    unit: unit.default("kg"),
+  },
+  log_workout: { ...session, sport: workout.sport },
+  log_strength_session: session,
+  set_goals: { ...schema.set_day_targets, date: day.optional() },
+};
+export const chatDescriptions = {
+  log_weight:
+    "Record a weigh-in in kg or lb. Use local date/time or timestamp with offset. Supply timezone if unknown.",
+  log_workout:
+    "Save a completed workout with duration in minutes and optional exercise sets. Specify kg or lb.",
+  log_strength_session:
+    "Log a lift session with minutes and exercises. Each set group has count, reps, weight and optional unit. Use zero for bodyweight.",
+  set_goals:
+    "Change only requested targets (steps, kcal, protein/carbs/fat in grams, water in ml). Omit date for recurring defaults. Weekday and date overrides take priority.",
+};
+const kg = (weight, unit) =>
+  unit === "lb" ? Number((weight * 0.45359237).toFixed(5)) : weight;
+export function chatEntry(tool, input, meta) {
+  const parsed = z.strictObject(chat[tool]).parse(input);
+  if (tool === "set_goals")
+    return [parsed.date ? "set_day_targets" : "set_goals", parsed];
+  const { date, time, timestamp, timezone, unit, weight, exercises, ...rest } =
+    parsed;
+  if (timestamp && (date || time)) throw Error("Use local fields or timestamp");
+  const tz = timezone ?? meta.timezone;
+  if (!tz && (!date || !time))
+    throw Error("Supply timezone or local date and time");
+  const now = localClock(
+    tz ?? "UTC",
+    timestamp ? new Date(timestamp) : new Date(),
+  );
+  const local = { date: date ?? now.date, time: time ?? now.time };
+  if (tool === "log_weight")
+    return [tool, { ...local, weight: kg(weight, unit) }];
+  return [
+    "log_strength",
+    {
+      ...local,
+      ...rest,
+      exercises: exercises?.map((e) => ({
+        ...e,
+        sets: e.sets.map((s) => ({
+          count: s.count,
+          reps: s.reps,
+          weight_kg: kg(s.weight, s.unit ?? unit),
+        })),
+      })),
+    },
+  ];
 }

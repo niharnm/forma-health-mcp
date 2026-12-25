@@ -67,7 +67,7 @@ async function consentPage(db, owner, request) {
   const id = secret();
   await save(db, "request:" + id, { ...request, owner }, 300000);
   return html(
-    `<h1>Share fitness records?</h1><p>Check that <b>${esc(request.host)}</b> belongs to the assistant you are connecting. It will be able to read all active workouts, meals, measurements and targets, including their names. Notes, memories and edit history stay private.</p><p>Revoke access in Connections at any time. Your assistant’s provider may keep data it has already received.</p><form method="post" action="/consent"><input name="id" type="hidden" value="${id}"><button>Allow read access</button><a href="/">Cancel</a></form><small>After approval, you’ll return to your assistant to finish connecting.</small>`,
+    `<h1>Share fitness records?</h1><p>Check that <b>${esc(request.host)}</b> belongs to the assistant you are connecting. It will be able to read all active workouts, meals, measurements and targets, including their names. Notes, memories and edit history stay private.</p><p>Revoke access in Connections at any time. Your assistant’s provider may keep data it has already received.</p><form method="post" action="/consent"><input name="id" type="hidden" value="${id}"><button>Allow read access</button><p>Optional logging also lets this assistant add weigh-ins and workouts and change your goals.</p><button name="logging" value="yes">Allow read and logging</button><a href="/">Cancel</a></form><small>After approval, you’ll return to your assistant to finish connecting.</small>`,
   );
 }
 export async function oauth(req, db, owner) {
@@ -82,7 +82,7 @@ export async function oauth(req, db, owner) {
     return json({
       resource: endpoint,
       authorization_servers: [origin],
-      scopes_supported: ["read"],
+      scopes_supported: ["read", "coach"],
       bearer_methods_supported: ["header"],
     });
   if (
@@ -103,7 +103,7 @@ export async function oauth(req, db, owner) {
         "client_secret_post",
         "client_secret_basic",
       ],
-      scopes_supported: ["read"],
+      scopes_supported: ["read", "coach"],
     });
   if (post && path === "/register") {
     const m = await req.json(),
@@ -150,7 +150,9 @@ export async function oauth(req, db, owner) {
       !/^[\w-]{43}$/.test(p.code_challenge || "") ||
       (p.resource && p.resource !== endpoint) ||
       (p.scope &&
-        p.scope.split(" ").some((s) => !["read", "offline_access"].includes(s)))
+        p.scope
+          .split(" ")
+          .some((s) => !["read", "coach", "offline_access"].includes(s)))
     )
       return fail();
     // Keep the client's state and PKCE challenge on the server across Sites login.
@@ -177,13 +179,11 @@ export async function oauth(req, db, owner) {
   }
   if (post && path === "/consent") {
     if (!owner || req.headers.get("origin") !== origin) return fail();
-    const p = await read(
-      db,
-      "request:" + (await req.formData()).get("id"),
-      true,
-    );
+    const form = await req.formData();
+    const p = await read(db, "request:" + form.get("id"), true);
     if (!p) return expired();
     if (p.owner !== owner) return fail();
+    p.logging = form.get("logging") === "yes";
     const code = secret(),
       target = new URL(p.callback);
     await save(db, "code:" + code, p, 90000);
@@ -230,9 +230,16 @@ export async function oauth(req, db, owner) {
         return fail("invalid_grant");
       await db
         .prepare(
-          "INSERT INTO grants(token,refresh,expires,deadline,id,owner,name,scope,client) VALUES(?,?,?,?,?,?,?,'read',?)",
+          "INSERT INTO grants(token,refresh,expires,deadline,id,owner,name,scope,client) VALUES(?,?,?,?,?,?,?,?,?)",
         )
-        .bind(...args, crypto.randomUUID(), a.owner, a.host, a.client)
+        .bind(
+          ...args,
+          crypto.randomUUID(),
+          a.owner,
+          a.host,
+          a.logging ? "coach" : "read",
+          a.client,
+        )
         .run();
     } else if (p.grant_type === "refresh_token") {
       const update = await db
@@ -243,10 +250,14 @@ export async function oauth(req, db, owner) {
         .run();
       if (!update.meta.changes) return fail("invalid_grant");
     } else return fail("unsupported_grant_type");
+    const grant = await db
+      .prepare("SELECT scope FROM grants WHERE token=?")
+      .bind(args[0])
+      .first();
     return json({
       access_token: access,
       refresh_token: refresh,
-      scope: "read",
+      scope: grant?.scope === "coach" ? "read coach" : "read",
       token_type: "Bearer",
       expires_in: 3600,
     });
