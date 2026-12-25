@@ -302,7 +302,11 @@ export async function handle(req, db, assets) {
   }
   const res = new Response(response.body, response);
   res.headers.set("Cache-Control", "private, no-store");
-  res.headers.set("Referrer-Policy", "no-referrer");
+  // A no-referrer document sends Origin: null on a browser form POST.
+  // Keep the same-origin check on /consent without leaking URLs to other sites.
+  const path = new URL(req.url).pathname;
+  const authPage = path === "/authorize" || path.startsWith("/connect/resume/");
+  res.headers.set("Referrer-Policy", authPage ? "same-origin" : "no-referrer");
   res.headers.set("X-Content-Type-Options", "nosniff");
   res.headers.set("X-Frame-Options", "DENY");
   return res;
