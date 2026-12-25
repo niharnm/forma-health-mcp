@@ -1,16 +1,7 @@
-import {
-  active,
-  day,
-  str,
-  schema,
-  metrics,
-  workout,
-  summary,
-  writeRecord,
-} from "./records.js";
+import { active, day, str, schema, summary, writeRecord } from "./records.js";
 import { rateLimit } from "express-rate-limit";
 import { mountOAuth } from "./oauth.js";
-import { brief } from "./brief.js";
+import { upload, receive, report } from "./health.js";
 import express from "express";
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes, createHash, randomUUID } from "node:crypto";
@@ -19,6 +10,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 const db = new DatabaseSync(process.env.DB_PATH || "forma.db");
 db.exec(`PRAGMA journal_mode=WAL;PRAGMA foreign_keys=ON;
+CREATE TABLE IF NOT EXISTS receipts(space TEXT PRIMARY KEY,meta TEXT);
 CREATE TABLE IF NOT EXISTS sync(agent TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE,last_sync TEXT,latest_date TEXT);
 CREATE TABLE IF NOT EXISTS agents(token TEXT PRIMARY KEY,space TEXT,id TEXT UNIQUE,name TEXT,scopes TEXT,cursor INTEGER DEFAULT 0,owner INTEGER);
 CREATE TABLE IF NOT EXISTS changes(seq INTEGER PRIMARY KEY AUTOINCREMENT,space TEXT,agent TEXT,author TEXT,at TEXT,key TEXT,prior TEXT,current TEXT,undo INTEGER);
@@ -95,6 +87,17 @@ function change(a, key, current, undo = null) {
   ).lastInsertRowid;
   return a.scopes.split(",").includes("read") ? { seq, current } : { seq };
 }
+function metadata(space) {
+  const saved = all("SELECT meta FROM receipts WHERE space=?", space)[0];
+  return saved
+    ? JSON.parse(saved.meta)
+    : {
+        last_synced_at: all(
+          "SELECT max(last_sync) AS stamp FROM sync JOIN agents ON agent=id WHERE space=?",
+          space,
+        )[0].stamp,
+      };
+}
 function execute(a, tool, input) {
   if (!Object.hasOwn(schema, tool)) throw Error("Unknown tool");
   check(a, permission(tool));
@@ -143,8 +146,12 @@ function execute(a, tool, input) {
       (r) =>
         r.date && (!p.from || r.date >= p.from) && (!p.to || r.date <= p.to),
     );
-  if (tool === "get_coach_brief") return brief(visible, p.date, p.days);
-  if (tool === "get_day") return summary(visible, p.date);
+  if (
+    ["get_coach_brief", "get_day", "get_daily_metrics", "get_trends"].includes(
+      tool,
+    )
+  )
+    return report(visible, tool, p, metadata(a.space));
   if (tool === "get_memory")
     return visible.filter((r) => r.tool === "save_memory");
   if (tool === "list_notes")
@@ -155,12 +162,6 @@ function execute(a, tool, input) {
         r.tool === "log_strength" &&
         (tool === "get_workouts" || r.sport.toLowerCase() === "strength"),
     );
-  if (tool === "get_daily_metrics")
-    return period.filter((r) => ["log_metrics", "log_weight"].includes(r.tool));
-  if (tool === "get_trends")
-    return [...new Set(period.map((r) => r.date))]
-      .sort()
-      .map((d) => ({ date: d, ...summary(visible, d).values }));
   return writeRecord(a, tool, p, rows, change);
 }
 const app = express();
@@ -294,6 +295,8 @@ app.post("/api/action", (req, res) => {
       }
       if (tool === "clear") {
         run("DELETE FROM changes WHERE space=?", a.space);
+        run("DELETE FROM receipts WHERE space=?", a.space);
+        run("DELETE FROM sync WHERE agent=?", a.id);
         run("DELETE FROM agents WHERE space=? AND id<>?", a.space, a.id);
         for (const [key, space] of pairs)
           if (space === a.space) pairs.delete(key);
@@ -303,6 +306,7 @@ app.post("/api/action", (req, res) => {
         const rows = state(a).filter(active);
         return {
           ...summary(rows, day.parse(args.date)),
+          receipt: metadata(a.space).receipts?.[args.date],
           rows,
           history: all(
             "SELECT * FROM changes WHERE space=? ORDER BY seq DESC",
@@ -320,36 +324,34 @@ app.post("/api/action", (req, res) => {
   );
 });
 app.post("/ingest", (req, res) => {
-  const { workouts, ...daily } = z
-    .strictObject({
-      ...metrics,
-      workouts: z.array(z.strictObject(workout)).max(100).default([]),
-    })
-    .parse(req.body);
+  const input = upload(req.body);
   res.json(
     transaction(() => {
       check(req.a, "write_log");
-      if (Object.keys(daily).length === 1 && !workouts.length)
-        throw Error("Nothing to import");
+      const meta = metadata(req.a.space),
+        receipt = receive(meta, input);
+      run(
+        "INSERT OR REPLACE INTO receipts VALUES(?,?)",
+        req.a.space,
+        JSON.stringify(meta),
+      );
       run(
         "INSERT INTO sync VALUES(?,?,?) ON CONFLICT(agent) DO UPDATE SET last_sync=excluded.last_sync,latest_date=max(latest_date,excluded.latest_date)",
         req.a.id,
-        new Date().toISOString(),
-        [
-          ...(Object.keys(daily).length > 1 ? [daily.date] : []),
-          ...workouts.map((w) => w.date),
-        ]
-          .sort()
-          .at(-1),
+        receipt.last_synced_at,
+        receipt.latest_date,
       );
-      return [
+      const results = input.days.flatMap(({ workouts = [], ...daily }) => [
         ...(Object.keys(daily).length > 1
           ? [execute(req.a, "log_metrics", daily)]
           : []),
         ...workouts.map((w) =>
           execute({ ...req.a, importing: true }, "log_strength", w),
         ),
-      ];
+      ]);
+      return req.body.days || !results.length
+        ? { ...receipt, results }
+        : results.map((r) => ({ ...r, ...receipt }));
     }),
   );
 });

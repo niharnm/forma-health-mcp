@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { apply } from "../local.js";
-import { schema, summary, day, metrics, workout } from "../records.js";
-import { brief } from "../brief.js";
+import { schema, day } from "../records.js";
+import { upload, receive, report } from "../health.js";
 import { hash, secret, html, json, oauth } from "./auth.js";
 
 const home = () =>
@@ -19,25 +19,20 @@ const descriptions = {
   get_day:
     "Get a local date's active fitness entries, measurements and daily targets.",
   get_trends:
-    "Get daily metrics and logged nutrition totals for an inclusive range.",
+    "Get daily metrics and logged nutrition totals for an inclusive range plus seven_day averages ending on to.",
   get_workouts: "List completed workouts and exercise sets.",
   get_strength_history: "List completed strength training sessions.",
-  get_daily_metrics: "List daily readings and weight measurements.",
+  get_daily_metrics:
+    "Get daily steps, active_calories (kcal), sleep (hours), resting_hr (bpm), hrv (ms), weight (kg). Use date or from/to, default last week. Null means unknown. Check day and account last_synced_at and missing_fields before coaching.",
 };
-function call(rows, { name, arguments: args = {} }) {
+function call(rows, meta, { name, arguments: args = {} }) {
   if (!Object.hasOwn(descriptions, name)) throw Error("Unknown tool");
   const p = z.strictObject(schema[name]).parse(args);
-  if (name === "get_coach_brief") return brief(rows, p.date, p.days);
-  if (name === "get_day") return summary(rows, p.date);
+  if (!["get_workouts", "get_strength_history"].includes(name))
+    return report(rows, name, p, meta);
   const period = rows.filter(
     (r) => r.date && (!p.from || p.from <= r.date) && (!p.to || r.date <= p.to),
   );
-  if (name === "get_trends")
-    return [...new Set(period.map((r) => r.date))]
-      .sort()
-      .map((d) => ({ date: d, ...summary(rows, d).values }));
-  if (name === "get_daily_metrics")
-    return period.filter((r) => ["log_weight", "log_metrics"].includes(r.tool));
   return period.filter(
     (r) =>
       r.tool === "log_strength" &&
@@ -53,7 +48,7 @@ const versions = [
 ];
 async function rpc(req, db, grant) {
   const { method, id, params = {} } = await req.json();
-  const info = { name: "forma-sync", version: "1.0.0" },
+  const info = { name: "forma-sync", version: "1.1.0" },
     capabilities = { tools: { listChanged: false } };
   let result;
   if (method === "initialize")
@@ -93,18 +88,21 @@ async function rpc(req, db, grant) {
     };
   else if (method === "tools/call") {
     const data = await load(db, grant.owner);
-    const rows = dashboard(data.history, "2000-01-01")
-      .rows.filter(
-        (r) => !["save_note", "save_memory", "plan_session"].includes(r.tool),
-      )
-      .map(({ id, author, source, ...r }) => r);
+    const rows = dashboard(data.history, "2000-01-01").rows.filter(
+      (r) => !["save_note", "save_memory", "plan_session"].includes(r.tool),
+    );
     try {
-      const value = call(rows, params);
+      const value = call(rows, data.meta, params);
       result = {
         content: [
           {
             type: "text",
-            text: typeof value === "string" ? value : JSON.stringify(value),
+            text:
+              typeof value === "string"
+                ? value
+                : JSON.stringify(value, (k, v) =>
+                    ["author", "id", "source"].includes(k) ? undefined : v,
+                  ),
           },
         ],
       };
@@ -129,17 +127,39 @@ async function load(db, owner) {
     .prepare("SELECT revision,records FROM fitness WHERE owner=?")
     .bind(owner)
     .first();
+  const saved = JSON.parse(row?.records ?? "[]");
+  if (!Array.isArray(saved)) return { ...saved, revision: row.revision };
+  const legacy = await db
+    .prepare("SELECT max(last_sync) AS stamp FROM grants WHERE owner=?")
+    .bind(owner)
+    .first();
   return {
     revision: row?.revision ?? 0,
-    history: JSON.parse(row?.records || "[]"),
+    history: saved,
+    meta: { last_synced_at: legacy?.stamp ?? null },
   };
 }
 const dashboard = (history, date) => apply({}, history, "dashboard", { date });
 async function save(db, owner, tool, args, grant) {
   for (let i = 0; i < 3; i++) {
-    const { revision, history } = await load(db, owner);
-    const result = apply({ add() {} }, history, tool, args);
-    const records = JSON.stringify(history);
+    const { revision, history, meta } = await load(db, owner);
+    let result;
+    if (grant?.scope === "write_log") {
+      result = {
+        ...receive(meta, args),
+        imported: 0,
+        date: args.days.at(-1).date,
+      };
+      for (const d of args.days) {
+        if (
+          !d.workouts?.length &&
+          Object.keys(d).every((k) => ["date", "workouts"].includes(k))
+        )
+          continue;
+        result.imported += apply({ add() {} }, history, "import", d).imported;
+      }
+    } else result = apply({ add() {} }, history, tool, args);
+    const records = JSON.stringify({ history, meta });
     if (new TextEncoder().encode(records).length > 1500000)
       return bad(
         "Storage limit reached. Export your log before clearing it.",
@@ -156,15 +176,12 @@ async function save(db, owner, tool, args, grant) {
       .bind(owner, records, id, id, owner, revision, owner, revision, revision)
       .run();
     if (!update.meta.changes) continue;
-    if (grant) {
-      const latest = [args.date, ...args.workouts.map((w) => w.date)]
-        .sort()
-        .at(-1);
+    if (grant?.scope === "write_log") {
       await db
         .prepare(
           "UPDATE grants SET last_sync=?,latest_date=max(coalesce(latest_date,''),?) WHERE id=?",
         )
-        .bind(new Date().toISOString(), latest, id)
+        .bind(result.last_synced_at, result.latest_date, id)
         .run();
     }
     return json(result);
@@ -177,6 +194,7 @@ async function route(req, db, assets) {
   const owner = req.headers.get("oai-authenticated-user-id");
   if (path === "/healthz")
     return json({
+      version: "1.1.0",
       ok: (await db.prepare("SELECT 1 FROM fitness LIMIT 0").all()).success,
     });
   if (path === "/privacy") return privacy();
@@ -225,12 +243,7 @@ async function route(req, db, assets) {
     if (!req.headers.get("content-type")?.includes("application/json"))
       return bad("Use JSON.", 415);
     if (mcp) return rpc(req, db, grant);
-    const data = z
-      .strictObject({
-        ...metrics,
-        workouts: z.array(z.strictObject(workout)).max(100).default([]),
-      })
-      .parse(await req.json());
+    const data = upload(await req.json());
     return save(db, grant.owner, "import", data, grant);
   }
   if (!owner) return bad("Please sign in.", 401);
@@ -244,7 +257,7 @@ async function route(req, db, assets) {
   if (path !== "/api/action") return bad("Not found", 404);
   const { tool, args } = await req.json();
   if (tool === "dashboard") {
-    const { history } = await load(db, owner);
+    const { history, meta } = await load(db, owner);
     const agents = await db
       .prepare(
         "SELECT id,name,scope AS scopes,last_sync,latest_date FROM grants WHERE owner=?",
@@ -254,6 +267,7 @@ async function route(req, db, assets) {
     return json({
       ...dashboard(history, day.parse(args.date)),
       agents: agents.results,
+      receipt: meta.receipts?.[args.date],
     });
   }
   if (tool === "grant") {

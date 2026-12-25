@@ -14,6 +14,8 @@ export function brief(rows, date, days = 7) {
     const values = [
       ["steps", metrics?.steps],
       ["sleep h", metrics?.sleep],
+      ["active kcal", metrics?.active_calories],
+      ["resting bpm", metrics?.resting_hr],
       ["HRV ms", metrics?.hrv],
       ["kg", weight],
     ];

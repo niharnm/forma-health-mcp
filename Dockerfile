@@ -11,7 +11,7 @@ WORKDIR /app
 ENV NODE_ENV=production DB_PATH=/data/forma.db PORT=3000
 COPY --from=build /app/node_modules node_modules
 COPY --from=build /app/dist dist
-COPY docker-start.js server.js callbacks.js brief.js records.js oauth.js package.json ./
+COPY docker-start.js server.js callbacks.js brief.js health.js records.js oauth.js package.json ./
 RUN mkdir /data && chown node:node /data
 EXPOSE 3000
 CMD ["node","docker-start.js"]

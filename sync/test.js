@@ -345,3 +345,68 @@ test("Grok Bot resumes the original connector after hosted account sign-in", asy
     1,
   );
 });
+
+test("Three local dates distinguish missing uploads, partial updates and measured zero", async () => {
+  const { action, rpc, send } = setup();
+  const token = async (scope) =>
+    (
+      await (
+        await action("sync", "grant", { name: "test", scopes: [scope] })
+      ).json()
+    ).token;
+  const write = await token("write_log"),
+    read = await token("read");
+  const timezone = "America/Los_Angeles";
+  const days = [
+    { date: "2026-12-21", steps: 0, sleep: null },
+    { date: "2026-12-22" },
+    {
+      date,
+      steps: 400,
+      active_calories: 100,
+      sleep: 7,
+      resting_hr: 55,
+      hrv: 49,
+      weight: 70,
+      workouts: [
+        { date, time: "20:15", name: "Run", minutes: 20, sport: "Running" },
+      ],
+    },
+  ];
+  const push = (ds) => send("/ingest", { timezone, days: ds }, null, write);
+  const query = async (name, args) =>
+    JSON.parse(
+      (await (await rpc(read, "tools/call", { name, arguments: args })).json())
+        .result.content[0].text,
+    );
+  const first = await (await push(days)).json();
+  assert.match(first.last_synced_at, /Z$/);
+  assert.equal(first.timezone, timezone);
+  assert.equal((await (await push(days)).json()).imported, 0);
+  assert.equal((await push([...days, { date: "2026-12-24" }])).status, 400);
+  assert.equal((await push([days[0], days[0]])).status, 400);
+  await push([{ date, steps: 500, weight: null }]);
+  const data = await query("get_daily_metrics", {
+    from: "2026-12-20",
+    to: date,
+  });
+  assert.equal(data.days[0].last_synced_at, null);
+  assert.equal(data.days[1].steps, 0);
+  assert.ok(data.days[2].last_synced_at);
+  for (const k of [
+    "steps",
+    "weight",
+    "sleep",
+    "resting_hr",
+    "hrv",
+    "active_calories",
+  ])
+    assert.equal(data.days[2][k], null);
+  assert.deepEqual(data.days[3].received_fields, ["steps"]);
+  assert.ok(data.days[3].missing_fields.includes("weight"));
+  assert.equal(data.days[3].weight, 70);
+  const { seven_day } = await query("get_trends", { to: date });
+  assert.equal(seven_day.averages.steps, 250);
+  assert.equal(seven_day.sample_days.sleep, 1);
+  assert.equal(seven_day.workouts_completed, 1);
+});
