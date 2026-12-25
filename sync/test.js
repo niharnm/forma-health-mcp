@@ -1,31 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
-import { readFileSync } from "node:fs";
+import { testDatabase } from "./test-database.js";
 import { hash, secret } from "./auth.js";
 import { handle } from "./worker.js";
 const origin = "https://forma.example.org";
 const date = "2026-12-23";
 function setup() {
-  const sqlite = new DatabaseSync(":memory:");
-  sqlite.exec(
-    readFileSync(new URL("./drizzle/0000_forma.sql", import.meta.url), "utf8"),
-  );
-  const db = {
-    prepare(sql) {
-      const stmt = sqlite.prepare(sql);
-      return {
-        bind(...params) {
-          return {
-            first: () => stmt.get(...params),
-            all: () => ({ results: stmt.all(...params) }),
-            run: () => ({ meta: stmt.run(...params) }),
-          };
-        },
-      };
-    },
-    batch: (list) => list.map((x) => x.run()),
-  };
+  const db = testDatabase();
   const send = async (path, body, owner, key) => {
     const headers = { origin };
     if (owner) headers["oai-authenticated-user-id"] = owner;
@@ -289,4 +270,78 @@ test("Grok Bot can register its callback set and sign in with PKCE", async () =>
   ]) {
     assert.equal((await register([...uris, invalid])).status, 400);
   }
+});
+
+test("Grok Bot resumes the original connector after hosted account sign-in", async () => {
+  const { send, action, rpc } = setup();
+  const redirect_uri = "https://www.cursor.com/agents/mcp/oauth/callback";
+  const { client_id } = await (
+    await send("/register", {
+      redirect_uris: [redirect_uri],
+      token_endpoint_auth_method: "none",
+    })
+  ).json();
+  const state = "grok/session+one?value=a&b=2";
+  const verifier = secret();
+  const authorize =
+    "/authorize?" +
+    new URLSearchParams({
+      client_id,
+      redirect_uri,
+      state,
+      response_type: "code",
+      scope: "read",
+      resource: origin + "/api/mcp",
+      code_challenge_method: "S256",
+      code_challenge: await hash(verifier),
+    });
+  const login = await send(authorize);
+  const link = new URL(
+    (await login.text()).match(/href="([^"]*signin-with-chatgpt[^"]*)"/)[1],
+    origin,
+  );
+  assert.equal(link.origin, origin);
+  const resume = link.searchParams.get("return_to");
+  assert.match(resume, /^\/connect\/resume\/[a-f0-9]{64}$/);
+  assert.match(await (await send(resume)).text(), /Sign in to connect/);
+  // Simulate the Sites gateway returning with a signed-in identity.
+  const consent = await send(resume, null, "runner");
+  const form = await consent.text();
+  assert.match(form, /www\.cursor\.com/);
+  assert.match(form, /Allow read access/);
+  assert.equal((await send(resume, null, "runner")).status, 410);
+  assert.equal(
+    (await send("/connect/resume/" + secret(), null, "runner")).status,
+    410,
+  );
+  const before = await (await action("runner", "dashboard", { date })).json();
+  assert.equal(before.agents.length, 0);
+  const id = form.match(/name="id" type="hidden" value="([^"]+)"/)[1];
+  const approval = await send(
+    "/consent",
+    new URLSearchParams({ id }),
+    "runner",
+  );
+  assert.equal(approval.status, 303);
+  const callback = new URL(approval.headers.get("location"));
+  assert.equal(callback.origin + callback.pathname, redirect_uri);
+  assert.equal(callback.searchParams.get("state"), state);
+  const exchange = await send(
+    "/token",
+    new URLSearchParams({
+      client_id,
+      redirect_uri,
+      code: callback.searchParams.get("code"),
+      code_verifier: verifier,
+      grant_type: "authorization_code",
+    }),
+  );
+  assert.equal(exchange.status, 200);
+  const tokens = await exchange.json();
+  assert.equal((await rpc(tokens.access_token)).status, 200);
+  assert.equal(
+    (await (await action("runner", "dashboard", { date })).json()).agents
+      .length,
+    1,
+  );
 });
