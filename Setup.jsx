@@ -102,7 +102,7 @@ function Install() {
 function Metrics() {
   return (
     <details>
-      <summary>Add sleep, HRV, weight or workouts</summary>
+      <summary>Add recovery, energy, weight or workouts</summary>
       <p>
         Once steps work, add a Find Health Samples action for each additional
         type, allow access and use Number fields for measurements. Workouts use
@@ -110,17 +110,24 @@ function Metrics() {
       </p>
       <ul>
         <li>
+          <code>active_calories</code> · Sum Active Energy in kcal for the
+          selected day.
+        </li>
+        <li>
+          <code>resting_hr</code> · Average Resting Heart Rate in bpm.
+        </li>
+        <li>
           <code>weight</code> · Latest Body Mass in kg. Sort newest first and
           limit to one sample.
         </li>
         <li>
-          <code>hrv</code> · Average today’s Heart Rate Variability readings in
-          milliseconds.
+          <code>hrv</code> · Average the selected day’s Heart Rate Variability
+          readings in milliseconds.
         </li>
         <li>
-          <code>sleep</code> · Sum hours asleep for the night ending today. Use
-          one source, excluding awake and in-bed intervals. Avoid counting
-          overlapping stages and totals.
+          <code>sleep</code> · Sum hours asleep for the night ending on the
+          selected day. Use one source, excluding awake and in-bed intervals.
+          Avoid counting overlapping stages and totals.
         </li>
         <li>
           <code>workouts</code> · An array of completed workouts. Each needs a
@@ -210,7 +217,11 @@ export default function Setup({ api, open, agents, today, refresh }) {
         );
         return;
       }
-      setVerified({ ...receipt, steps: board.values?.steps });
+      setVerified({
+        ...receipt,
+        coverage: board.receipt,
+        steps: board.values?.steps,
+      });
       refresh();
     } catch (e) {
       fail(e.message);
@@ -394,7 +405,7 @@ export default function Setup({ api, open, agents, today, refresh }) {
                 </>
               )}
               <p>
-                Set Request Body to <b>JSON</b>. Tap <b>Add new field</b> twice.
+                Set Request Body to <b>JSON</b>. Add date, steps and timezone.
                 Select your saved variables for the values.
               </p>
               <div className="setup-fields">
@@ -407,7 +418,18 @@ export default function Setup({ api, open, agents, today, refresh }) {
                 <code>steps</code>
                 <b>Number</b>
                 <strong>Steps</strong>
+                <code>timezone</code>
+                <b>Text</b>
+                <strong>Paste below</strong>
               </div>
+              <CopyField
+                label="Local timezone"
+                text={Intl.DateTimeFormat().resolvedOptions().timeZone}
+              />
+              <p>
+                Use this zone if it matches your iPhone. Keep all dates and
+                workout times local.
+              </p>
             </>
           )}
           {step === 3 && (
@@ -443,6 +465,16 @@ export default function Setup({ api, open, agents, today, refresh }) {
                       "No step count logged for today. Check your date and steps fields."
                     )}
                   </p>
+                  {verified.coverage && (
+                    <p>
+                      Today’s last upload ·{" "}
+                      {verified.coverage.received_fields.join(", ") ||
+                        "No readings"}
+                      <br />
+                      Missing ·{" "}
+                      {verified.coverage.missing_fields.join(", ") || "None"}
+                    </p>
+                  )}
                   <p>Compare the total with Apple Health before scheduling.</p>
                 </div>
               ) : (
@@ -467,11 +499,25 @@ export default function Setup({ api, open, agents, today, refresh }) {
             <>
               <ol>
                 <li>
-                  Remove <b>Show Result</b> so the shortcut can run quietly.
+                  Add <b>Repeat 3 Times</b> after Current Date. Inside, subtract
+                  the Repeat Index from 3 with Calculate. Use Adjust Date to
+                  subtract that many calendar days from Current Date. Get the
+                  start of that day and format it as Day.
+                </li>
+                <li>
+                  Move the Health actions and POST inside Repeat. Filter each
+                  day from its start up to, but excluding, the next midnight.
+                  Recalculate totals on every pass. Skip unavailable readings.
+                  Remove the earlier Stop action so an empty day cannot block
+                  later days.
+                </li>
+                <li>
+                  Run once unlocked. Check all three dates and remove{" "}
+                  <b>Show Result</b>.
                 </li>
                 <li>
                   In <strong>Shortcuts → Automation → +</strong>, choose{" "}
-                  <b>Time of Day</b>, an evening time, and <b>Daily</b>.
+                  <b>Time of Day</b>, e.g. 8:30 PM local time, and <b>Daily</b>.
                 </li>
                 <li>
                   Choose <b>Run Immediately</b> if offered. Select{" "}
@@ -480,9 +526,18 @@ export default function Setup({ api, open, agents, today, refresh }) {
                 </li>
               </ol>
               <p>
-                iOS may block Health reads while locked. Check the last import
-                tomorrow. If needed, run manually while unlocked.
+                For sleep, resting heart rate and HRV, add another automation
+                after waking. iOS may block Health reads while locked. Check the
+                last import tomorrow. If needed, run manually while unlocked.
               </p>
+              <a
+                className="setup-link"
+                href="https://github.com/niharnm/forma-health-mcp/blob/main/docs/apple-health.md#rolling-three-day-sync"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Three-day Shortcut recipe
+              </a>
               <Metrics />
               <label className="check">
                 <input
