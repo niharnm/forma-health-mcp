@@ -146,6 +146,8 @@ const fields = {
   sleep: "Sleep (hours)",
   weight: "Weight (kg)",
   hrv: "HRV (ms)",
+  active_calories: "Active energy (kcal)",
+  resting_hr: "Resting HR (bpm)",
   kcal: "Calories (kcal)",
   protein: "Protein (g)",
   carbs: "Carbs (g)",
@@ -164,7 +166,14 @@ const forms = {
   log_weight: ["weight"],
   save_note: ["name"],
   save_memory: ["fact"],
-  log_metrics: ["steps", "sleep", "hrv", "weight"],
+  log_metrics: [
+    "steps",
+    "sleep",
+    "hrv",
+    "weight",
+    "active_calories",
+    "resting_hr",
+  ],
   set_day_targets: ["steps", "water", "kcal", "protein", "carbs", "fat"],
 };
 forms.plan_session = forms.log_strength;
@@ -279,6 +288,22 @@ function App() {
     ["sleep", "Sleep", Moon, "purple", sleep(v.sleep), ""],
     ["hrv", "HRV", HeartPulse, "pink", v.hrv ?? "—", "ms"],
     ["weight", "Weight", Scale, "green", v.weight ?? "—", "kg"],
+    [
+      "active_calories",
+      "Active energy",
+      Activity,
+      "gold",
+      v.active_calories ?? "—",
+      "kcal",
+    ],
+    [
+      "resting_hr",
+      "Resting HR",
+      HeartPulse,
+      "pink",
+      v.resting_hr ?? "—",
+      "bpm",
+    ],
     ["ml", "Hydration", Droplets, "blue", +(v.ml / 1000).toFixed(3), "L"],
   ];
   const series = (k) =>
@@ -814,7 +839,15 @@ function App() {
                       {fmt(shift(date, i - 13))}
                       <b>
                         {modal.k === "sleep" ? sleep(n) : number(n)}{" "}
-                        {{ ml: "ml", hrv: "ms", weight: "kg" }[modal.k]}
+                        {
+                          {
+                            ml: "ml",
+                            hrv: "ms",
+                            weight: "kg",
+                            active_calories: "kcal",
+                            resting_hr: "bpm",
+                          }[modal.k]
+                        }
                       </b>
                     </div>
                   ))
@@ -1167,19 +1200,19 @@ function App() {
                     </p>
                   </>
                 )}
-                <h3>ChatGPT & Claude</h3>
+                <h3>ChatGPT, Claude &amp; Grok Bot</h3>
                 <p>
                   Add this URL as a custom MCP connector with OAuth. Approve
                   read access in this browser after checking the callback
-                  domain. For optional chat logging, choose Allow read and
-                  logging when connecting to Forma Sync. A coach token can also
-                  log weight, workouts and change goals.
+                  domain.{" "}
+                  {hosted &&
+                    "To let this assistant log weight, workouts and change goals, reconnect and choose Allow read and logging or use a coach token."}
                 </p>
                 <pre>
                   {location.origin}
                   {hosted ? "/api/mcp" : "/mcp"}
                 </pre>
-                <h3>Grok Bot & other clients</h3>
+                <h3>Other clients</h3>
                 <p>
                   For clients supporting custom headers, use the same URL with a
                   separate read token in the Authorization header. Otherwise use
@@ -1205,6 +1238,22 @@ function App() {
                     Send daily totals, never increments.
                   </p>
                 </details>
+                {data.receipt && (
+                  <div className="setup-box">
+                    <b>Upload for {date}</b>
+                    <p>
+                      {new Date(data.receipt.last_synced_at).toLocaleString()} ·{" "}
+                      {data.receipt.timezone}
+                    </p>
+                    <p>
+                      Received ·{" "}
+                      {data.receipt.received_fields.join(", ") || "No readings"}
+                      <br />
+                      Missing ·{" "}
+                      {data.receipt.missing_fields.join(", ") || "None"}
+                    </p>
+                  </div>
+                )}
                 {agents.map((a) => (
                   <div key={a.id} className="row">
                     <div className="grow">
