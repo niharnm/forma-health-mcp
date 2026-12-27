@@ -149,7 +149,7 @@ const versions = [
 const setupHint =
   "For no install, offer check_in_url for quick numbers or apple_health_import_url for a browser import. If prepare_check_in is available, offer to prepare a review link from numbers the user chooses to share. Never ask for an export in chat. For scheduled updates, open apple_health_setup_url in iPhone Safari, select topics, open Sync Forma from Downloads, paste the key, grant Health access and schedule it in Shortcuts.";
 const freshHint =
-  "For each health question call the relevant Forma tool again. State the last upload time. Check the requested date and received_fields before using a value. Never imply live device access. If the user needs newer data offer sync_now_url and recheck after the run.";
+  "For each health question call the relevant Forma tool again. State the last upload time. Check the requested date and received_fields before using a value. Never imply live device access. Use last_browser_update for manual snapshots. Offer sync_now_url only for installed Shortcuts and recheck after the run.";
 async function rpc(req, db, grant) {
   const { method, id, params = {} } = await req.json();
   const info = { name: "forma-sync", version: "1.5.0" },
@@ -164,7 +164,7 @@ async function rpc(req, db, grant) {
       serverInfo: info,
       instructions:
         freshHint +
-        " After connecting call get_daily_metrics. When last_synced_at is null, guide the user through Apple Health setup at " +
+        " After connecting call get_daily_metrics. If both last_browser_update and last_synced_at are null, offer a no-install check-in first. For automatic updates offer " +
         new URL("/setup", req.url).href +
         ". " +
         setupHint +

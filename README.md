@@ -2,11 +2,11 @@
 
 **Use the AI you already have as your fitness coach.** Send daily readings from Apple Health, log workouts and meals, and let an assistant you choose read your training history across chats.
 
-**[Open Forma Sync](https://forma-health-sync.roamingbluff64.chatgpt.site/)** · [Get the iPhone Shortcut](https://forma-health-sync.roamingbluff64.chatgpt.site/setup) · [Connect your AI](docs/sync.md) · [Use offline](https://niharnm.github.io/forma-health-mcp/) · [Install on iPhone](docs/iphone.md)
+**[Open Forma Sync](https://forma-health-sync.roamingbluff64.chatgpt.site/)** · [Quick check-in](https://forma-health-sync.roamingbluff64.chatgpt.site/check-in) · [Import Health](https://forma-health-sync.roamingbluff64.chatgpt.site/import-health) · [Automatic updates](https://forma-health-sync.roamingbluff64.chatgpt.site/setup) · [Connect your AI](docs/sync.md) · [Use offline](https://niharnm.github.io/forma-health-mcp/) · [Install on iPhone](docs/iphone.md)
 
 | Edition | Best for | Where records live |
 | --- | --- | --- |
-| [Forma Sync](docs/sync.md) | Scheduled iPhone Shortcut uploads and six read tools plus six optional coaching tools without managing a server | Hosted beta, sign in with ChatGPT |
+| [Forma Sync](docs/sync.md) | Browser check-ins, reviewed Apple Health imports and scheduled Shortcut uploads. Six read tools and seven optional coaching tools. | Hosted beta, sign in with ChatGPT |
 | [Native iPhone companion](ios/README.md) | HealthKit background updates, selected readings and workouts without Shortcuts | Developer build, requires Apple signing |
 | [Device](docs/iphone.md) | Offline logging, file imports and manual coach briefs | Your browser or installed app |
 | [Self-hosted](#self-host) | Full control and 24 tools including writes | Your SQLite database |

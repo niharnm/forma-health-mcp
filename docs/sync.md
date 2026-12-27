@@ -4,6 +4,18 @@
 
 Sign in with ChatGPT on the dashboard. This identifies your account even if you use another assistant for coaching. It does not automatically connect any chat or import health records. Everyone uses the same URLs and separate credentials. You don't need your own server.
 
+## Start in the browser
+
+Use the same sign-in as your connector. Pick the option that fits your routine.
+
+* **A few numbers** — open [Quick check-in](https://forma-health-sync.roamingbluff64.chatgpt.site/check-in). Pick a local date and enter steps, sleep hours, weight in kg, active calories, resting heart rate or HRV. Only filled fields change.
+* **From your chat** — tell a logging-enabled assistant “Use `prepare_check_in` to draft today’s steps and sleep from these numbers and give me the review link.” You can also share a cropped screenshot with an assistant that accepts images. Your provider sees what you send. Forma receives numbers for a temporary draft. Review, correct or clear fields and save within ten minutes. Only the newest link works. Refresh the connector tools if needed.
+* **Several days** — in Health, tap your profile → Export All Health Data → Save to Files. Open [Import Health](https://forma-health-sync.roamingbluff64.chatgpt.site/import-health) in a current browser and choose the ZIP or its export.xml. Never send the archive to chat. Preview 1, 7, 14 or 30 days, select topics and save. The browser parses the file locally. Only selected daily measurements are submitted. Existing readings are skipped. Keep the full export private and remove it when finished.
+
+Imports support files with up to 2 GB of XML. Large exports may exceed a phone’s resources. Totals use the largest source per day to limit double counting. Sleep combines overlapping intervals on a noon-to-noon day. Compare the preview with Health, especially if you use multiple trackers. Workout sessions and routes are excluded.
+
+These are snapshots. Ask your assistant to read the log again after saving. `last_browser_update` records when you saved and the latest date added. `last_synced_at` tracks device uploads separately. For unattended uploads use the Shortcut below.
+
 ## Bring existing logs
 
 The offline app and Sync have separate storage. To copy your log once, open the original device app, choose **Settings → Export active records**, then sign in to Sync. Open **Connections → Import a device backup** on an empty account. Review the file before selecting it. This uploads all active records, including notes and memories. There is no automatic two-way sync with the offline app. Use the hosted dashboard for ongoing logging. You can add the hosted URL to your iPhone Home Screen.
