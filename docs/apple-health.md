@@ -24,7 +24,7 @@ Only send measured fields. Send daily totals, never increments. All dates and ti
   "hrv": 54,
   "weight": 74.2,
   "workouts": [
-    {"date":"2026-12-23","time":"08:30","name":"Morning run","sport":"Running","minutes":35}
+    {"date":"2026-12-23","time":"08:30","name":"Morning run","sport":"Running","minutes":35,"average_hr":134}
   ]
 }
 ```
