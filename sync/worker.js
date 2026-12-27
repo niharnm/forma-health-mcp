@@ -35,7 +35,7 @@ const descriptions = {
   get_strength_history:
     "List strength sessions. Only checked_dates confirm workout coverage.",
   get_daily_metrics:
-    "For specific trends request fields (1–8): steps, sleep, resting_hr, hrv, weight, active_calories, kcal, protein, carbs, fat, ml, workouts_completed or Health keys. Date or from/to, default 7 days. Omit fields for full coverage.",
+    "Use fields (1–8) with format=columns for daily arrays or stats for averages and half-period change. Supports Health keys, kcal, protein, carbs, fat, ml, workouts_completed. Date or from/to, default 7 days.",
 };
 function call(rows, meta, { name, arguments: args = {} }) {
   if (!Object.hasOwn(descriptions, name)) throw Error("Unknown tool");
@@ -296,7 +296,8 @@ async function rpc(req, db, grant) {
     try {
       if (
         params.name === "get_daily_metrics" &&
-        params.arguments?.fields !== undefined
+        (params.arguments?.fields !== undefined ||
+          params.arguments?.format !== undefined)
       ) {
         const value = series(rows, data.meta, params.arguments);
         return json({
@@ -370,7 +371,13 @@ async function rpc(req, db, grant) {
       result = {
         isError: true,
         content: [
-          { type: "text", text: "Check the tool name and date arguments." },
+          {
+            type: "text",
+            text:
+              params.name === "get_daily_metrics"
+                ? 'Use date OR from/to (1–366 days). For format=columns or stats, include fields like ["steps","sleep","hrv","resting_hr","weight","active_calories"] (max 8).'
+                : "Check the tool name and date arguments.",
+          },
         ],
       };
     }
