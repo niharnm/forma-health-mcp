@@ -16,3 +16,7 @@
 !health.js
 !clock.js
 !health-types.json
+!health-units.js
+!health-export.js
+!export-types.json
+!export-worker.js

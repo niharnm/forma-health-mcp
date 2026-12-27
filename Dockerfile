@@ -2,6 +2,7 @@ FROM node:24-bookworm-slim AS build
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --include=dev
+COPY health-units.js health-export.js export-types.json export-worker.js ./
 COPY index.html Setup.jsx main.jsx style.css local.js records.js health-types.json clock.js brief.js ./
 COPY public public
 RUN npm run build && npm prune --omit=dev
