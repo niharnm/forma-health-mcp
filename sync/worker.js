@@ -26,17 +26,16 @@ const privacy = () =>
 const bad = (message, status = 400) => json({ error: message }, status);
 const descriptions = {
   get_coach_brief:
-    "Review up to 30 days ending on date, including workout sets, recovery, steps and nutrition. Missing days are unknown.",
+    "Detailed training, nutrition and recovery review, up to 30 days ending on date.",
   get_day:
     "Today: {}. Use view=summary for a date, week for 7-day averages, full for entries and diagnostics. For repeated summary/week checks, compare=start then pass the returned tag only while the prior answer is in context.",
-  get_trends:
-    "Get daily metrics and logged nutrition totals for an inclusive range plus seven_day averages ending on to.",
+  get_trends: "Full daily metrics, nutrition and 7-day averages through to.",
   get_workouts:
-    "Recent workouts: use view=summary, optional sport and limit (5 default). Follow next_offset. Only checked dates or ranges confirm coverage.",
+    "Use view=summary for recent sessions, sport optional. Only checked dates confirm coverage.",
   get_strength_history:
-    "Lift history: exercise substring, view=sets or summary. Newest first with filters. Pass next_offset and next_set_offset as offset and set_offset if present.",
+    "Filter exercise by substring. Use view=sets for lifts. Resume next_offset and next_set_offset with offset and set_offset.",
   get_daily_metrics:
-    "Use fields (1–8) with format=columns for daily arrays or stats for averages and half-period change. Supports Health keys, kcal, protein, carbs, fat, ml, workouts_completed. Date or from/to, default 7 days.",
+    "fields (1–8): steps, sleep, weight, hrv, resting_hr, active_calories, other Health keys, macros, ml, kcal or workouts_completed. Use columns for daily arrays, stats for averages and half-period change. Default 7 days.",
 };
 function call(rows, meta, { name, arguments: args = {} }) {
   if (!Object.hasOwn(descriptions, name)) throw Error("Unknown tool");
@@ -109,11 +108,11 @@ async function draft(db, owner, ticket) {
 const coachLabels = {
   ...chatDescriptions,
   log_check_in:
-    "Only when asked to save a dated check-in from chat or a user-shared screenshot. Use exact daily readings, confirm uncertain dates or units, omit unknowns. No images. Requires one-time approval for this assistant. If saved is false, show review_url and wait for the user. Never claim a phone sync.",
+    "Only on request. Exact dated totals, omit unknowns, confirm units. No images. Show review_url if saved=false. Direct saves require prior approval.",
   prepare_check_in:
-    "Only on user request, prepare a temporary review link from numbers or a cropped screenshot shared by the user. Confirm date and units first. Use daily totals, kg, sleep hours, bpm and HRV ms. Omit unknowns. Never send images. The user must save in Safari.",
+    "Draft user-provided readings for review on request. Verify date and units. Omit unknowns and images. User saves via review_url.",
   set_timezone:
-    "Set the account timezone to a user-selected IANA name. This overrides the Shortcut timezone for future timestamps. Never infer a zone from UTC fallback.",
+    "Set user-chosen IANA timezone over upload default. Never infer from UTC fallback.",
 };
 function canWrite(scope, name) {
   if (!Object.hasOwn(coachTools, name)) return false;
@@ -158,6 +157,17 @@ const setupHint =
 const freshHint =
   "Check day coverage and last_synced_at. Use sync_now_url only for installed Shortcuts.";
 // Only static tool definitions are shared. Authorization still runs on every request.
+// Keep user-facing bounds, required fields and ISO formats. Internal storage
+// ceilings and exact date patterns remain enforced by the server validators.
+function compactSchema(node) {
+  if (["date", "date-time"].includes(node.format)) delete node.pattern;
+  if (node.maximum === Number.MAX_SAFE_INTEGER || node.maximum === 1e7)
+    delete node.maximum;
+  if (node.type === "string" && node.maxLength === 2000) delete node.maxLength;
+  if (node.items) compactSchema(node.items);
+  for (const child of Object.values(node.properties ?? {}))
+    compactSchema(child);
+}
 const catalogs = new Map();
 const readInputs = {
   ...schema,
@@ -184,16 +194,16 @@ function toolList(scope) {
           },
         );
         delete inputSchema.$schema;
-        // Keep standard ISO formats on the wire. Zod validates the exact calendar rules on receipt.
-        for (const prop of Object.values(inputSchema.properties))
-          if (["date", "date-time"].includes(prop.format)) delete prop.pattern;
+        compactSchema(inputSchema);
         return {
           name,
           description,
           inputSchema,
           annotations: {
             readOnlyHint: !Object.hasOwn(coachTools, name),
-            destructiveHint: name.startsWith("set_") || name === "log_check_in",
+            destructiveHint: !Object.hasOwn(coachTools, name)
+              ? undefined
+              : name.startsWith("set_") || name === "log_check_in",
             openWorldHint: false,
           },
         };

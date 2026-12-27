@@ -41,11 +41,13 @@ const read = (format, params = args) =>
   series(rows, meta, { ...params, format });
 const legacy = series(rows, meta, args);
 assert.deepEqual(read("rows"), legacy);
-const { columns, day_synced_at, calendar_days } = read("columns");
+const { columns, day_synced_unix_ms, calendar_days } = read("columns");
 assert.equal(calendar_days, 5);
 assert.deepEqual(
-  day_synced_at,
-  legacy.days.map((d) => d.last_synced_at),
+  day_synced_unix_ms,
+  legacy.days.map((d) =>
+    d.last_synced_at ? Date.parse(d.last_synced_at) : null,
+  ),
 );
 for (const key of fields)
   assert.deepEqual(

@@ -150,7 +150,9 @@ export function series(rows, meta, args) {
     return {
       ...range,
       order: "One value per day, oldest first",
-      day_synced_at: days.map((d) => d.last_synced_at),
+      day_synced_unix_ms: days.map((d) =>
+        d.last_synced_at ? Date.parse(d.last_synced_at) : null,
+      ),
       columns: Object.fromEntries(keys.map((k) => [k, days.map((d) => d[k])])),
     };
   // Compare equal calendar windows within the requested dates. With an odd
