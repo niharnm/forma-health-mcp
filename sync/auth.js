@@ -54,7 +54,7 @@ async function read(db, key, consume = false) {
 function signInPage(ticket) {
   const returnPath = "/connect/resume/" + ticket;
   return html(
-    `<h1>Sign in to connect</h1><p>Sign in to Forma Sync, then review the read access requested by your assistant. Keep this window open through both steps.</p><a class="cta" target="_top" href="/signin-with-chatgpt?return_to=${encodeURIComponent(returnPath)}">Sign in with ChatGPT</a>`,
+    `<h1>Sign in to connect</h1><p>Sign in to Forma Sync, then review what your assistant can read and log. Keep this window open through both steps.</p><a class="cta" target="_top" href="/signin-with-chatgpt?return_to=${encodeURIComponent(returnPath)}">Sign in with ChatGPT</a>`,
   );
 }
 function expired() {
@@ -67,7 +67,12 @@ async function consentPage(db, owner, request) {
   const id = secret();
   await save(db, "request:" + id, { ...request, owner }, 300000);
   return html(
-    `<h1>Share fitness records?</h1><p>Check that <b>${esc(request.host)}</b> belongs to the assistant you are connecting. It will be able to read all active workouts, meals, measurements and targets, including their names. Notes, memories and edit history stay private.</p><p>Revoke access in Connections at any time. Your assistant’s provider may keep data it has already received.</p><form method="post" action="/consent"><input name="id" type="hidden" value="${id}"><button>Allow read access</button><p>Optional logging also lets this assistant add meals, weigh-ins and workouts and change your goals and timezone.</p><button name="logging" value="yes">Allow read and logging</button><a href="/">Cancel</a></form><small>After approval, you’ll return to your assistant to finish connecting.</small>`,
+    `<h1>Connect your coach?</h1>
+    <p>Continue only if you started this connection and recognize <b>${esc(request.host)}</b>.</p>
+    <p>Your assistant can read active workouts, meals, measurements and targets, including names. It can log meals, weigh-ins and workouts and change goals and timezone.</p>
+    <p>Notes, memories and edit history stay private. Revoke access in Connections at any time. Your provider may keep data already shared.</p>
+    <form method="post" action="/consent"><input name="id" type="hidden" value="${id}"><button name="logging" value="yes">Allow read and logging</button><a href="/">Cancel</a></form>
+    <small>After approval, you’ll return to your assistant to finish connecting.</small>`,
   );
 }
 export async function oauth(req, db, owner) {

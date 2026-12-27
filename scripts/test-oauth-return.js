@@ -79,7 +79,8 @@ try {
         }),
     );
     if (!signedIn) await page.getByText("Sign in with ChatGPT").click();
-    await page.getByText("Allow read access").click();
+    assert.equal(await page.getByRole("button").count(), 1);
+    await page.getByText("Allow read and logging").click();
     await page.getByText("Connected").waitFor();
     assert.equal(formOrigin, origin);
     const result = new URL(page.url());
@@ -95,7 +96,9 @@ try {
       }),
     );
     assert.equal(exchange.status, 200);
-    assert.ok((await exchange.json()).access_token);
+    const tokens = await exchange.json();
+    assert.ok(tokens.access_token);
+    assert.equal(tokens.scope, "read coach");
     await page.close();
     console.log(
       "Browser consent and token exchange passed",
