@@ -1,3 +1,4 @@
+import { workoutInput, workoutPage } from "./workouts.js";
 import { home } from "./welcome.js";
 import { localClock } from "../clock.js";
 import { dayInput, snapshot, series, seriesInput } from "./snapshot.js";
@@ -31,9 +32,9 @@ const descriptions = {
   get_trends:
     "Get daily metrics and logged nutrition totals for an inclusive range plus seven_day averages ending on to.",
   get_workouts:
-    "List workouts with sport, minutes and average_hr when supplied. Only checked_dates confirm workout coverage.",
+    "Recent workouts: use view=summary, optional sport and limit (5 default). Follow next_offset. Only checked dates or ranges confirm coverage.",
   get_strength_history:
-    "List strength sessions. Only checked_dates confirm workout coverage.",
+    "Lift history: exercise substring, view=sets or summary. Newest first with filters. Pass next_offset and next_set_offset as offset and set_offset if present.",
   get_daily_metrics:
     "Use fields (1–8) with format=columns for daily arrays or stats for averages and half-period change. Supports Health keys, kcal, protein, carbs, fat, ml, workouts_completed. Date or from/to, default 7 days.",
 };
@@ -158,6 +159,13 @@ const freshHint =
   "Check day coverage and last_synced_at. Use sync_now_url only for installed Shortcuts.";
 // Only static tool definitions are shared. Authorization still runs on every request.
 const catalogs = new Map();
+const readInputs = {
+  ...schema,
+  get_day: dayInput,
+  get_daily_metrics: seriesInput,
+  get_workouts: workoutInput,
+  get_strength_history: workoutInput,
+};
 function toolList(scope) {
   if (catalogs.has(scope)) return catalogs.get(scope);
   const result = {
@@ -169,13 +177,7 @@ function toolList(scope) {
       )
       .map(([name, description]) => {
         const inputSchema = z.toJSONSchema(
-          z.strictObject(
-            name === "get_day"
-              ? dayInput
-              : name === "get_daily_metrics"
-                ? seriesInput
-                : (coachTools[name] ?? schema[name]),
-          ),
+          z.strictObject(coachTools[name] ?? readInputs[name]),
           {
             io: "input",
             target: "draft-7",
@@ -295,6 +297,23 @@ async function rpc(req, db, grant) {
     const rows = coachingRows(data.history);
     try {
       if (
+        params.name === "get_workouts" ||
+        params.name === "get_strength_history"
+      ) {
+        const page = workoutPage(
+          rows,
+          data.meta,
+          params.arguments ?? {},
+          params.name,
+        );
+        if (page)
+          return json({
+            jsonrpc: "2.0",
+            id,
+            result: { content: [{ type: "text", text: JSON.stringify(page) }] },
+          });
+      }
+      if (
         params.name === "get_daily_metrics" &&
         (params.arguments?.fields !== undefined ||
           params.arguments?.format !== undefined)
@@ -376,7 +395,10 @@ async function rpc(req, db, grant) {
             text:
               params.name === "get_daily_metrics"
                 ? 'Use date OR from/to (1–366 days). For format=columns or stats, include fields like ["steps","sleep","hrv","resting_hr","weight","active_calories"] (max 8).'
-                : "Check the tool name and date arguments.",
+                : params.name === "get_workouts" ||
+                    params.name === "get_strength_history"
+                  ? "Use from ≤ to, limit 1–30, view=summary or sets. Only use set_offset with sets."
+                  : "Check the tool name and date arguments.",
           },
         ],
       };
