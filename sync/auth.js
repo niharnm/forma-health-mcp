@@ -80,6 +80,61 @@ export async function oauth(req, db, owner) {
     { origin, pathname: path } = url,
     endpoint = origin + "/api/mcp",
     post = req.method === "POST";
+  if (path === "/iphone" && req.method === "GET") {
+    const challenge = url.searchParams.get("challenge");
+    if (!/^[\w-]{43}$/.test(challenge ?? "")) return fail();
+    if (!owner)
+      return html(
+        `<h1>Link your iPhone</h1><a class="cta" href="/signin-with-chatgpt?return_to=${encodeURIComponent("/iphone?challenge=" + challenge)}">Sign in with ChatGPT</a>`,
+      );
+    const id = secret();
+    await save(db, "phone:" + id, { owner, challenge }, 300000);
+    return html(
+      `<h1>Connect Apple Health?</h1><p>Link this iPhone to log <b>${(await hash("forma-log:" + owner)).slice(0, 10)}</b>. The app can upload the summaries and workouts you choose. Only continue if you started this from the Forma iPhone app.</p><form method="post" action="/iphone"><input name="id" type="hidden" value="${id}"><button>Connect iPhone</button><a href="/">Cancel</a></form>`,
+    );
+  }
+  if (path === "/iphone" && post) {
+    if (!owner || req.headers.get("origin") !== origin) return fail();
+    const request = await read(
+      db,
+      "phone:" + (await req.formData()).get("id"),
+      true,
+    );
+    if (!request || request.owner !== owner) return fail();
+    const code = secret();
+    await save(db, "paired:" + code, request, 90000);
+    return new Response(null, {
+      status: 303,
+      headers: { Location: "forma-health-ios://paired?code=" + code },
+    });
+  }
+  if (path === "/iphone/token" && post) {
+    const { code, verifier } = await req.json();
+    if (
+      !/^[\w-]{64}$/.test(code ?? "") ||
+      !/^[\w-]{43,128}$/.test(verifier ?? "")
+    )
+      return fail();
+    const request = await read(db, "paired:" + code, true);
+    if (!request || request.challenge !== (await hash(verifier))) return fail();
+    const token = secret();
+    await db
+      .prepare(
+        "INSERT INTO grants(id,owner,name,scope,token) VALUES(?,?,?,?,?)",
+      )
+      .bind(
+        crypto.randomUUID(),
+        request.owner,
+        "Forma · iPhone",
+        "write_log",
+        await hash(token),
+      )
+      .run();
+    return json({
+      token,
+      log_code: (await hash("forma-log:" + request.owner)).slice(0, 10),
+    });
+  }
   if (
     path === "/.well-known/oauth-protected-resource/api/mcp" ||
     path === "/.well-known/oauth-protected-resource"

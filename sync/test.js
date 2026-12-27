@@ -668,3 +668,43 @@ test("Signed iPhone format reports actual readings, excludes awake time and keep
     400,
   );
 });
+
+test("iPhone approval binds the single-use callback to the initiating phone and a write-only grant", async () => {
+  const { send, action, rpc } = setup();
+  const verifier = secret(),
+    challenge = await hash(verifier);
+  const link = "/iphone?challenge=" + challenge;
+  assert.match(await (await send(link)).text(), /return_to=/);
+  const start = async (owner) => {
+    const id = (await (await send(link, null, "phone")).text()).match(
+      /name="id" type="hidden" value="([^"]+)"/,
+    )[1];
+    return send("/iphone", new URLSearchParams({ id }), owner);
+  };
+  assert.equal((await start("other")).status, 400);
+  const redeem = async (verifier) => {
+    const redirect = await start("phone");
+    assert.equal(redirect.status, 303);
+    const code = new URL(redirect.headers.get("location")).searchParams.get(
+      "code",
+    );
+    const exchange = () => send("/iphone/token", { verifier, code });
+    const first = await exchange();
+    assert.equal((await exchange()).status, 400);
+    return first;
+  };
+  assert.equal((await redeem(secret())).status, 400);
+  const { token, log_code } = await (await redeem(verifier)).json();
+  assert.equal((await rpc(token)).status, 403);
+  const upload = await send(
+    "/ingest",
+    { days: [{ date, steps: 1 }] },
+    null,
+    token,
+  );
+  assert.equal(upload.status, 200);
+  assert.equal(
+    (await (await action("phone", "dashboard", { date })).json()).sync.log_code,
+    log_code,
+  );
+});
