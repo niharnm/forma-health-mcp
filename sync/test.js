@@ -163,7 +163,7 @@ test("Delegated consent is account-bound and uses single-use codes and rotating 
   assert.equal(next.scope, "read coach");
   assert.equal(
     (await (await rpc(next.access_token)).json()).result.tools.length,
-    10,
+    12,
   );
   assert.equal((await refresh()).status, 400);
   assert.equal((await rpc(t.access_token)).status, 401);
@@ -489,4 +489,106 @@ test("Only an opted-in coach can write, with local dates, converted loads and re
     lift.exercises[0].sets.map((s) => s.weight_kg),
     [45.35924, 50],
   );
+});
+
+test("An upload probe ties the Shortcut to the connected log without faking a sync", async () => {
+  const { send, action, rpc } = setup();
+  const token = async (scope, user = "a") =>
+    (
+      await (
+        await action(user, "grant", { name: "test", scopes: [scope] })
+      ).json()
+    ).token;
+  const read = await token("read"),
+    coach = await token("coach_full"),
+    old = await token("coach"),
+    other = await token("read", "b");
+  const call = async (name, args = {}, key = read) =>
+    (await (await rpc(key, "tools/call", { name, arguments: args })).json())
+      .result;
+  const get = async (...args) =>
+    JSON.parse((await call(...args)).content[0].text);
+  const before = await get("get_day", { date });
+  assert.equal(before.upload_token_configured, false);
+  assert.equal(before.workouts_completed, null);
+  for (const k of ["kcal", "protein", "carbs", "fat", "ml"])
+    assert.equal(before.values[k], null);
+  const empty = await get("get_trends", { from: date, to: date });
+  assert.equal(empty.seven_day.workouts_completed, null);
+  assert.equal(empty.days[0].protein, null);
+  const write = await token("write_log");
+  const probe = await (
+    await send("/ingest", { test: true }, null, write)
+  ).json();
+  const board = await (await action("a", "dashboard", { date })).json();
+  assert.equal(board.sync.log_code, probe.log_code);
+  assert.equal(board.sync.upload_token_configured, true);
+  assert.notEqual(
+    (await get("get_day", { date }, other)).log_code,
+    probe.log_code,
+  );
+  const zone = { timezone: "America/Los_Angeles" };
+  for (const key of [read, old])
+    assert.equal((await call("set_timezone", zone, key)).isError, true);
+  assert.equal(
+    (await call("set_timezone", { timezone: "Invalid/City" }, coach)).isError,
+    true,
+  );
+  await get("set_timezone", zone, coach);
+  for (const tool of ["get_workouts", "get_strength_history"]) {
+    const r = await get(tool);
+    assert.equal(r.log_code, probe.log_code);
+    assert.equal(r.last_synced_at, null);
+    assert.equal(r.last_test_at, probe.last_test_at);
+    assert.equal(r.timezone, zone.timezone);
+    assert.deepEqual(r.workouts, []);
+  }
+  const meal = {
+    timestamp: "2026-12-24T03:30:00Z",
+    name: "Dinner",
+    kcal: 310,
+    protein: 10,
+    carbs: 45,
+    fat: 0,
+  };
+  assert.equal((await call("log_meal", meal, old)).isError, true);
+  await get("log_meal", meal, coach);
+  const logged = await get("get_day", { date });
+  assert.equal(logged.values.fat, 0);
+  assert.equal(logged.values.protein, 10);
+  assert.equal(logged.values.ml, null);
+  assert.equal(logged.last_synced_at, null);
+  const result = await (
+    await send(
+      "/ingest",
+      {
+        timezone: "UTC",
+        days: [
+          { date, workouts: [] },
+          {
+            date: "2026-12-22",
+            workouts: [
+              {
+                date: "2026-12-22",
+                time: "07:40",
+                name: "Hill walk",
+                sport: "Walking",
+                minutes: 25,
+                average_hr: 134,
+              },
+            ],
+          },
+        ],
+      },
+      null,
+      write,
+    )
+  ).json();
+  assert.equal(result.timezone, zone.timezone);
+  assert.equal((await get("get_day", { date })).workouts_completed, 0);
+  const workouts = await get("get_workouts");
+  assert.equal(workouts.last_synced_at, result.last_synced_at);
+  assert.equal(workouts.workouts[0].average_hr, 134);
+  assert.equal(workouts.checked_dates.length, 2);
+  assert.equal((await get("get_strength_history")).workouts.length, 0);
 });
