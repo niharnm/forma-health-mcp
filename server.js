@@ -164,11 +164,7 @@ function execute(a, tool, input) {
   if (tool === "list_notes")
     return period.filter((r) => r.tool === "save_note");
   if (tool === "get_workouts" || tool === "get_strength_history")
-    return period.filter(
-      (r) =>
-        r.tool === "log_strength" &&
-        (tool === "get_workouts" || r.sport.toLowerCase() === "strength"),
-    );
+    return report(visible, tool, p, metadata(a.space));
   return writeRecord(a, tool, p, rows, change);
 }
 const app = express();
