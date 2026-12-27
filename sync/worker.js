@@ -545,6 +545,14 @@ async function route(req, db, assets) {
   const url = new URL(req.url),
     path = url.pathname;
   const owner = req.headers.get("oai-authenticated-user-id");
+  if (
+    path === "/api/mcp" &&
+    req.method === "GET" &&
+    !req.headers.has("authorization") &&
+    req.headers.get("sec-fetch-dest") === "document" &&
+    req.headers.get("accept")?.includes("text/html")
+  )
+    return Response.redirect(url.origin + "/", 303);
   if (path === "/healthz")
     return json({
       version: "1.7.0",

@@ -4,6 +4,23 @@
 
 Sign in with ChatGPT on the dashboard. This identifies your account even if you use another assistant for coaching. It does not automatically connect any chat or import health records. Everyone uses the same URLs and separate credentials. You don't need your own server.
 
+## Connect your assistant first
+
+Copy the [MCP link](https://forma-health-sync.roamingbluff64.chatgpt.site/api/mcp) from Forma and paste it into a remote MCP connector using OAuth. Opening the URL directly in a browser takes you to Forma. Launch authorization from the assistant. If you already have a session, verify the callback domain and tap **Allow read and logging**. Otherwise sign in first. Cancel returns you to your assistant without granting access.
+
+After the token exchange, the dashboard shows the authorized callback domain. **Manage access** lists grants and lets you revoke them. A connection means the assistant obtained access. Health uploads and check-ins have their own timestamps. Manual token creation is under **Connections → Advanced**.
+
+### Ask for one focused read
+
+| Question | MCP tool | Arguments |
+| --- | --- | --- |
+| How am I doing today? | `get_day` | `{}` |
+| How does today compare with the last week? | `get_day` | `{"view":"week"}` |
+| How did I sleep on each of the last seven days? | `get_daily_metrics` | `{"fields":["sleep"]}` |
+| What meals did I log today? | `get_day` | `{"view":"full"}` |
+
+An explicit date alone preserves the detailed response. Add `"view":"summary"` for just totals or `"view":"week"` for the week ending on that date. The weekly view includes averages and sample counts. Only observed days count toward averages. Choose one to eight fields with optional inclusive `from` and `to` dates for focused ranges. Omit `fields` for all metrics and coverage details. If the timezone source is fallback, set your timezone before relying on relative dates.
+
 ## Start in the browser
 
 Use the same sign-in as your connector. Pick the option that fits your routine.
@@ -86,7 +103,7 @@ https://forma-health-sync.roamingbluff64.chatgpt.site/api/mcp
 - **Grok Bot and other clients**. Where the client exposes remote MCP with OAuth, use the same flow. If you landed on the dashboard or an old link expired, close that tab and retry the existing connector from Grok Bot. Sign in, choose **Allow read and logging**, then wait for the callback at `www.cursor.com` to finish. Opening the dashboard directly does not initiate a connection. Grok Bot [registers the Cursor callback set](https://forum.cursor.com/t/grok-bot-custom-mcp-oauth-fails-before-sign-in-redirect-uri-not-allowed/171877). Only approve a domain you recognize for a flow you started. For clients with custom headers, create a named **read** token at the bottom of Connections. Put `Bearer YOUR_READ_TOKEN` in the Authorization header in the client's private configuration. Never use your Apple Health token for this.
 - **Without custom connectors**, use Coach brief and copy the reviewed summary. Availability depends on the assistant, plan and workspace policies.
 
-Ask your assistant to call `get_coach_brief` with today's local date and seven days. Check one measurement against the dashboard. Other tools are `get_day`, `get_trends`, `get_daily_metrics`, `get_workouts` and `get_strength_history`.
+Ask your assistant to call `get_day` with `view=week` for a compact check-in. Use `get_coach_brief` for a detailed review. Check one measurement against the dashboard. Other tools are `get_day`, `get_trends`, `get_daily_metrics`, `get_workouts` and `get_strength_history`.
 
 ## What you share
 
@@ -107,7 +124,7 @@ Upgrade existing Shortcuts using the [rolling three-day recipe](apple-health.md#
 
 ## Diagnose an empty log
 
-1. Open **Connections** in Forma Sync. Ask your assistant to call `get_day` for today and report only `log_code`, `upload_token_configured`, `last_test_at`, `last_synced_at`, `timezone` and `timezone_source`. Compare the code with the dashboard. This is a log identifier. Keep all bearer tokens private.
+1. Open **Connections** in Forma Sync. Ask your assistant to call `get_day` with `view=full` for today and report only `log_code`, `upload_token_configured`, `last_test_at`, `last_synced_at`, `timezone` and `timezone_source`. Compare the code with the dashboard. This is a log identifier. Keep all bearer tokens private.
 2. If the codes differ, sign in with the same account on both devices and reconnect the assistant. If no upload token exists, run **Apple Health setup**. A token by itself does not start an automation.
 3. For a connection test without health data, copy the **Get Contents of URL** action into a temporary Shortcut on your phone. Preserve the URL ending in `/ingest`, POST method and private Authorization header. Replace the JSON body with a single Boolean field `test` set to true. Add **Show Result** and run it unlocked. Delete the temporary Shortcut after testing.
 4. Compare the returned `log_code` and `last_test_at` with the assistant. A match confirms the phone and assistant reach the same account. A test leaves health records and `last_synced_at` unchanged. A 401 means missing or invalid credentials. A 403 means the token cannot upload. A 400 means the request body needs correction.

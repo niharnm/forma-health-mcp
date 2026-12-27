@@ -62,7 +62,9 @@ try {
   );
   const buffer = Buffer.from(await (await zip.close()).arrayBuffer());
   try {
-    await page.goto(origin);
+    assert.equal((await fetch(origin + "/api/mcp")).status, 401);
+    await page.goto(origin + "/api/mcp");
+    assert.equal(page.url(), origin + "/");
     if (process.env.SHOTS) await page.screenshot({ path: "/tmp/front7.png" });
     await page.getByText("Copy MCP link").click();
     await page.getByText("Copied · paste in your assistant").waitFor();
