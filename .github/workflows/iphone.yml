@@ -20,8 +20,10 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE: "1"
       - working-directory: ios
         run: |
+          swiftc Sources/UploadReceipt.swift Tests/main.swift -o "$RUNNER_TEMP/check-receipts"
+          "$RUNNER_TEMP/check-receipts"
           xcodegen generate
-          xcodebuild -quiet -project Forma.xcodeproj -scheme Forma -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -quiet -project Forma.xcodeproj -scheme Forma -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
       - name: Package the tested Xcode project without account settings
         run: |
           mkdir -p Forma-iPhone/ios
