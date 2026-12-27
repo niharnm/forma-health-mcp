@@ -92,7 +92,7 @@ def when_present(samples, compute):
 
 def aggregate(samples, operation):
     values = detail(samples, "Value")
-    return action("statistics", "Statistics", WFInput=values, WFStatisticsOperation=operation)
+    return action("statistics", "Statistics", Input=values, WFStatisticsOperation=operation)
 
 
 def sleep_rows(samples):
@@ -106,7 +106,7 @@ def sleep_rows(samples):
     end = formatted(detail(item, "End Date"), pattern)
     action("gettext", "Text", WFTextActionText=text(start, "|", end, "|", stage))
     results = flow("repeat.each", group, 2, "Repeat Results")
-    action("text.combine", "Combined Text", WFInput=results, WFTextSeparator="New Lines")
+    action("text.combine", "Combined Text", text=results, WFTextSeparator="New Lines")
 
 
 key = action("gettext", "Text", WFTextActionText="")
@@ -143,6 +143,7 @@ result = action("downloadurl", "Contents of URL", WFURL=URL, WFHTTPMethod="POST"
                 WFHTTPHeaders=dictionary({"Authorization": text("Bearer ", key)}))
 action("notification", WFNotificationActionTitle="Forma Sync", WFNotificationActionBody=text(result))
 workflow = {
+    "WFWorkflowClientVersion": "4000.0.4", "WFWorkflowMinimumClientVersion": 900,
     "WFWorkflowName": "Sync Forma", "WFWorkflowIcon": {
         "WFWorkflowIconStartColor": 4292093695, "WFWorkflowIconGlyphNumber": 59511},
     "WFWorkflowTypes": [], "WFWorkflowInputContentItemClasses": [],
