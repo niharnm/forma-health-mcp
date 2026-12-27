@@ -7,6 +7,7 @@ import { summary } from "../records.js";
 
 const app = express();
 let agents = [];
+const sync = { log_code: "test-log" };
 app.use(express.json(), express.static("dist-sync/client"));
 app.post("/api/start", (req, res) => res.json({ ok: true }));
 app.post("/api/action", ({ body: { tool, args } }, res) => {
@@ -14,9 +15,14 @@ app.post("/api/action", ({ body: { tool, args } }, res) => {
     return res.json({
       ...summary([], args.date),
       agents,
+      sync,
       rows: [],
       history: [],
     });
+  if (tool === "set_timezone") {
+    sync.timezone = args.timezone;
+    return res.json({ saved: true });
+  }
   if (tool === "grant" && args.scopes.join(",") === "write_log") {
     agents.push({ id: "test", name: args.name, scopes: "write_log" });
     return res.json({ id: "test", token: "synthetic-value" });
@@ -97,6 +103,15 @@ try {
   await p.getByRole("checkbox").check();
   await click("Finish setup");
   await p.getByText(/Last import ·/).waitFor();
+  await p.locator('[title="Settings"]').click();
+  await p.locator("[name=timezone]").fill("Pacific/Auckland");
+  await click("Save timezone");
+  await p.locator('[title="Connections"]').click();
+  await p.getByText("test-log", { exact: true }).waitFor();
+  await p.getByText("Pacific/Auckland", { exact: true }).waitFor();
+  await p.getByText("Check the Shortcut connection").click();
+  await p.getByText(/Tests never count/).waitFor();
+  await p.locator("[aria-label=Close]").click();
   await p.locator('[title="Settings"]').click();
   await click("Apple Health setup");
   await p.getByText("Step 1 of 5").waitFor();

@@ -1,3 +1,4 @@
+import { localClock } from "./clock.js";
 import Setup from "./Setup.jsx";
 import { brief } from "./brief.js";
 import React, { useEffect, useState } from "react";
@@ -44,10 +45,8 @@ const types = {
   set_goals: ["Default goals", CalendarDays, "blue"],
   set_day_types: ["Weekly rule", CalendarDays, "blue"],
 };
-let local = new Date(),
-  today = new Date(+local - local.getTimezoneOffset() * 60000)
-    .toISOString()
-    .slice(0, 10);
+const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+let today = localClock(deviceZone).date;
 const shift = (d, i) =>
   new Date(Date.parse(d) + i * 86400000).toISOString().slice(0, 10);
 const fmt = (date, opts = { month: "long", day: "numeric", year: "numeric" }) =>
@@ -156,13 +155,14 @@ const fields = {
   ml: "Water (ml)",
   minutes: "Duration (min)",
   sport: "Sport",
+  average_hr: "Average HR (bpm, optional)",
   name: "Name",
   fact: "Fact",
 };
 const forms = {
   log_meal: ["name", "kcal", "protein", "carbs", "fat"],
   log_drink: ["ml"],
-  log_strength: ["name", "sport", "minutes"],
+  log_strength: ["name", "sport", "minutes", "average_hr"],
   log_weight: ["weight"],
   save_note: ["name"],
   save_memory: ["fact"],
@@ -177,6 +177,7 @@ const forms = {
   set_day_targets: ["steps", "water", "kcal", "protein", "carbs", "fat"],
 };
 forms.plan_session = forms.log_strength;
+forms.set_goals = forms.set_day_targets;
 forms.set_day_types = forms.set_day_targets;
 const title = (r) =>
   r?.name ||
@@ -201,18 +202,17 @@ function description(r) {
   );
 }
 function App() {
+  const [accountZone, setZone] = useState(deviceZone);
   useEffect(() => {
     const update = () => {
-      local = new Date();
-      const now = new Date(+local - local.getTimezoneOffset() * 60000)
-        .toISOString()
-        .slice(0, 10);
+      const now = localClock(accountZone).date;
       if (now !== today) {
         const old = today;
         today = now;
         setDate((d) => (d === old ? now : d));
       }
     };
+    update();
     const timer = setInterval(update, 60000);
     window.addEventListener("pageshow", update);
     document.addEventListener("visibilitychange", update);
@@ -221,7 +221,7 @@ function App() {
       window.removeEventListener("pageshow", update);
       document.removeEventListener("visibilitychange", update);
     };
-  }, []);
+  }, [accountZone]);
   const [date, setDate] = useState(today),
     [tab, page] = useState("Overview"),
     [data, set] = useState(),
@@ -238,7 +238,12 @@ function App() {
     let live = true;
     const load = () =>
       api("dashboard", { date })
-        .then((d) => live && set(d))
+        .then((d) => {
+          if (live) {
+            set(d);
+            setZone(d.sync?.timezone ?? deviceZone);
+          }
+        })
         .catch((e) => live && fail(e.message));
     load();
     let timer = setInterval(
@@ -723,6 +728,7 @@ function App() {
                 api={api}
                 open={open}
                 agents={agents}
+                sync={data.sync}
                 today={today}
                 refresh={() => reload((v) => v + 1)}
               />
@@ -761,6 +767,11 @@ function App() {
                         )}
                       </select>
                     </label>
+                  ) : m === "set_goals" ? (
+                    <p className="wide">
+                      These apply every day unless a weekday or date overrides
+                      them. Leave fields blank to keep them unchanged.
+                    </p>
                   ) : m === "set_day_types" ? (
                     <label>
                       Day of week
@@ -790,6 +801,7 @@ function App() {
                   )}
                   {![
                     "save_memory",
+                    "set_goals",
                     "set_day_targets",
                     "set_day_types",
                     "log_metrics",
@@ -800,7 +812,7 @@ function App() {
                         type="time"
                         name="time"
                         required
-                        defaultValue={new Date().toTimeString().slice(0, 5)}
+                        defaultValue={localClock(accountZone).time}
                       />
                     </label>
                   )}
@@ -814,15 +826,21 @@ function App() {
                           type={text ? "text" : "number"}
                           min="0"
                           step="any"
-                          required={m !== "log_metrics"}
+                          required={
+                            m !== "log_metrics" &&
+                            m !== "set_goals" &&
+                            k !== "average_hr"
+                          }
                           defaultValue={
-                            m.startsWith("set_")
-                              ? g[k]
-                              : k === "sport"
-                                ? "Strength"
-                                : m === "log_metrics"
-                                  ? v[k]
-                                  : undefined
+                            m === "set_goals"
+                              ? rows.find((r) => r.tool === "set_goals")?.[k]
+                              : m.startsWith("set_")
+                                ? g[k]
+                                : k === "sport"
+                                  ? "Strength"
+                                  : m === "log_metrics"
+                                    ? v[k]
+                                    : undefined
                           }
                         />
                       </label>
@@ -960,6 +978,49 @@ function App() {
                 </p>
                 {hosted && (
                   <>
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        act("set_timezone", {
+                          timezone: new FormData(e.currentTarget).get(
+                            "timezone",
+                          ),
+                        });
+                      }}
+                    >
+                      <label>
+                        Account timezone
+                        <input
+                          name="timezone"
+                          required
+                          autoCapitalize="none"
+                          spellCheck={false}
+                          defaultValue={accountZone}
+                          list="timezones"
+                        />
+                      </label>
+                      <datalist id="timezones">
+                        {[
+                          ...new Set([
+                            deviceZone,
+                            "UTC",
+                            ...(Intl.supportedValuesOf?.("timeZone") ?? []),
+                          ]),
+                        ].map((t) => (
+                          <option key={t} value={t} />
+                        ))}
+                      </datalist>
+                      <small>
+                        {data.sync?.timezone
+                          ? "Current · " + data.sync.timezone
+                          : "Device suggestion · " + deviceZone}
+                        . Saving sets the timezone for the dashboard and your
+                        coach. Match your Shortcut’s local dates.
+                      </small>
+                      <button className="primary" disabled={busy}>
+                        Save timezone
+                      </button>
+                    </form>
                     <a className="row" href="/privacy">
                       Privacy and data handling
                     </a>
@@ -972,6 +1033,7 @@ function App() {
                   ["Apple Health setup", Heart],
                   ["Connections", Plug],
                   ...(onDevice || hosted ? [] : [["Link a browser", Plug]]),
+                  ["set_goals", Target],
                   ["set_day_targets", Target],
                   ["set_day_types", CalendarDays],
                   ["Start fresh", Trash2],
@@ -1191,6 +1253,62 @@ function App() {
                 {hosted && (
                   <>
                     <h3>Forma Sync</h3>
+                    {data.sync && (
+                      <div className="setup-box">
+                        <b>
+                          Log code · <code>{data.sync.log_code}</code>
+                        </b>
+                        <p>
+                          {data.sync.last_synced_at
+                            ? "Last upload · " +
+                              new Date(
+                                data.sync.last_synced_at,
+                              ).toLocaleString()
+                            : data.sync.upload_token_configured
+                              ? "Upload token created. No upload received yet."
+                              : "No upload token. Start Apple Health setup."}
+                        </p>
+                        <p>
+                          {data.sync.timezone ??
+                            "Timezone unset · save it in Settings"}
+                        </p>
+                        {data.sync.last_test_at && (
+                          <p>
+                            Last connection test ·{" "}
+                            {new Date(data.sync.last_test_at).toLocaleString()}
+                          </p>
+                        )}
+                        <details>
+                          <summary>Check the Shortcut connection</summary>
+                          <p>
+                            Ask your assistant for log_code from get_day.
+                            Compare it with this code and the one in your
+                            Shortcut’s Show Result. Different codes mean
+                            different accounts.
+                          </p>
+                          <p>
+                            To test without Health, duplicate just the POST
+                            action in a temporary Shortcut. Keep the URL and
+                            private header. Use a JSON body with one Boolean
+                            field, <code>test</code> set to true. Add Show
+                            Result and run. Check the code, then delete the
+                            temporary Shortcut.
+                          </p>
+                          <p>
+                            A 401 means the token is missing or invalid. A 403
+                            means the wrong permission. For a 400, check the
+                            JSON types and local date. Tests never count as a
+                            Health sync.
+                          </p>
+                          <button
+                            className="setup-link"
+                            onClick={() => reload((n) => n + 1)}
+                          >
+                            Refresh status
+                          </button>
+                        </details>
+                      </div>
+                    )}
                     <p>
                       AI read access covers active measurements, workouts,
                       meals, drinks and targets. Notes, memories and history
@@ -1225,7 +1343,7 @@ function App() {
                   read access in this browser after checking the callback
                   domain.{" "}
                   {hosted &&
-                    "To let this assistant log weight, workouts and change goals, reconnect and choose Allow read and logging or use a coach token."}
+                    "To let this assistant log meals, weight and workouts and change goals and timezone, reconnect and choose Allow read and logging or use a full coach token."}
                 </p>
                 <pre>
                   {location.origin}
@@ -1348,7 +1466,7 @@ function App() {
                     />
                   </label>
                   {(hosted
-                    ? ["read", "write_log", "coach"]
+                    ? ["read", "write_log", "coach", "coach_full"]
                     : [
                         "read",
                         "write_log",
@@ -1364,7 +1482,11 @@ function App() {
                         value={k}
                         defaultChecked={k === "read"}
                       />
-                      {k.replace("_", " ")}
+                      {k === "coach_full"
+                        ? "Full coach · includes meals and timezone"
+                        : k === "coach"
+                          ? "Coach · weight, workouts and goals"
+                          : k.replace("_", " ")}
                     </label>
                   ))}
                   <button disabled={busy} className="primary">
