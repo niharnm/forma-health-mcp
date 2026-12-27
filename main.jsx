@@ -408,16 +408,22 @@ function App() {
       <div className="calories">
         <div
           className="ring"
-          style={{ "--deg": Math.min(360, (v.kcal / g.kcal) * 360) + "deg" }}
+          style={{
+            "--deg":
+              (g.kcal ? Math.min(360, (v.kcal / g.kcal) * 360) : 0) + "deg",
+          }}
         >
           <Flame size={30} />
         </div>
         <div>
-          <strong>{number(v.kcal)}</strong> <span>/ {number(g.kcal)} kcal</span>
+          <strong>{number(v.kcal)}</strong>{" "}
+          <span>{g.kcal ? "/ " + number(g.kcal) : ""} kcal</span>
           <small>
             {v.kcal == null
               ? "No meals logged"
-              : number(remaining) + " kcal remaining"}
+              : g.kcal
+                ? number(remaining) + " kcal remaining"
+                : "Calories logged"}
           </small>
         </div>
       </div>
@@ -426,16 +432,22 @@ function App() {
           <div className="line">
             {k}
             <span>
-              <b>{number(v[k])}</b> / {g[k]} g
+              <b>{number(v[k])}</b>
+              {g[k] ? " / " + number(g[k]) : ""} g
             </span>
           </div>
           <div className="track">
-            <i style={{ width: Math.min(100, (v[k] / g[k]) * 100) + "%" }} />
+            <i
+              style={{
+                width: (g[k] ? Math.min(100, (v[k] / g[k]) * 100) : 0) + "%",
+              }}
+            />
           </div>
         </div>
       ))}
     </>,
-    () => open("set_day_targets"),
+    () =>
+      open(Object.values(g).some(Boolean) ? "set_day_targets" : "set_goals"),
     "Edit targets",
   );
   const logs = panel(
@@ -600,18 +612,27 @@ function App() {
                   Steps
                 </div>
                 <div className="steps">{number(v.steps)}</div>
-                <div className="goal">of {number(g.steps)} steps</div>
-                <div className="line progress">
-                  <div className="track">
-                    <i
-                      style={{
-                        width:
-                          Math.min(100, ((v.steps || 0) / g.steps) * 100) + "%",
-                      }}
-                    />
-                  </div>
-                  {Math.round(((v.steps || 0) / g.steps) * 100)}%
-                </div>
+                {g.steps ? (
+                  <>
+                    <div className="goal">of {number(g.steps)} steps</div>
+                    <div className="line progress">
+                      <div className="track">
+                        <i
+                          style={{
+                            width:
+                              Math.min(100, ((v.steps || 0) / g.steps) * 100) +
+                              "%",
+                          }}
+                        />
+                      </div>
+                      {v.steps == null
+                        ? "—"
+                        : Math.round((v.steps / g.steps) * 100) + "%"}
+                    </div>
+                  </>
+                ) : (
+                  <div className="goal">Set a step goal in Settings</div>
+                )}
               </button>
               <div className="metrics">{metrics.map((a) => metric(...a))}</div>
             </div>
@@ -828,14 +849,14 @@ function App() {
                           step="any"
                           required={
                             m !== "log_metrics" &&
-                            m !== "set_goals" &&
+                            !m.startsWith("set_") &&
                             k !== "average_hr"
                           }
                           defaultValue={
                             m === "set_goals"
                               ? rows.find((r) => r.tool === "set_goals")?.[k]
                               : m.startsWith("set_")
-                                ? g[k]
+                                ? (g[k] ?? undefined)
                                 : k === "sport"
                                   ? "Strength"
                                   : m === "log_metrics"
