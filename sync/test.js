@@ -736,7 +736,7 @@ test("Each read checks the latest upload, and the Shortcut only saves selected f
   assert.equal(await choices(), "||");
   assert.match(
     (await (await rpc(read, "initialize")).json()).result.instructions,
-    /Downloads/,
+    /one fresh get_day/,
   );
   assert.equal((await query()).upload_age_seconds, null);
   const select = (fields) =>
@@ -913,5 +913,68 @@ test("Automation help is public and collects no contacts or messages", async () 
   assert.match(
     res.headers.get("Content-Security-Policy"),
     /default-src 'none'/,
+  );
+});
+test("A single compact day read preserves missing values, weekly coverage and local dates", async () => {
+  const { action, send, rpc } = setup();
+  const key = async (scope) =>
+    (await action("runner", "grant", { name: "test", scopes: [scope] })).json();
+  const read = await key("read"),
+    phone = await key("write_log");
+  const get = async (args) =>
+    JSON.parse(
+      (
+        await (
+          await rpc(read.token, "tools/call", {
+            name: "get_day",
+            arguments: args,
+          })
+        ).json()
+      ).result.content[0].text,
+    );
+  const empty = await get({});
+  assert.equal(empty.metrics.steps, null);
+  assert.equal(empty.nutrition.protein, null);
+  assert.equal(empty.check_in_url, origin + "/check-in");
+  assert.equal(empty.timezone_source, "fallback");
+  await action("runner", "save_note", { date, time: "11:22", name: "private" });
+  const zone = "Pacific/Kiritimati";
+  assert.equal(
+    (
+      await send(
+        "/ingest",
+        {
+          timezone: zone,
+          days: [
+            { date, steps: 0, workouts: [] },
+            { date: "2026-12-22", steps: 4000 },
+          ],
+        },
+        null,
+        phone.token,
+      )
+    ).status,
+    200,
+  );
+  const week = await get({ date, view: "week" });
+  assert.equal(week.seven_day.averages.steps, 2000);
+  assert.equal(week.seven_day.sample_days.steps, 2);
+  assert.equal(week.workouts_completed, 0);
+  assert.equal(week.metrics.steps, 0);
+  assert.equal(week.metrics.sleep, null);
+  assert.ok(week.day_synced_at);
+  assert.doesNotMatch(JSON.stringify(week), /private|author|sourceName|items/);
+  assert.equal(
+    (await get({})).date,
+    new Intl.DateTimeFormat("sv-SE", { timeZone: zone }).format(new Date()),
+  );
+  const full = await get({ date });
+  assert.deepEqual(
+    await get({ date, view: "full" }).then((r) => r.items),
+    full.items,
+  );
+  assert.ok(
+    JSON.stringify(await get({ date, view: "summary" })).length <
+      JSON.stringify(full).length / 2,
   );
 });
