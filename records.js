@@ -1,3 +1,4 @@
+import topics from "./health-types.json" with { type: "json" };
 import { z } from "zod";
 const day = z.iso.date(),
   num = z.number().min(0).max(1e7),
@@ -44,6 +45,12 @@ const workout = {
   exercises,
 };
 const metrics = {
+  ...Object.fromEntries(
+    Object.keys(topics).map((k) => [
+      k,
+      (k === "body_temp_c" ? z.number().min(-100).max(100) : num).optional(),
+    ]),
+  ),
   ...date,
   steps: num.int().optional(),
   active_calories: num.optional(),

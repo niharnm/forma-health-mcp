@@ -1,3 +1,4 @@
+import topics from "../health-types.json" with { type: "json" };
 import { z } from "zod";
 import { shortcutUpload } from "./shortcut.js";
 import { apply } from "../local.js";
@@ -19,7 +20,7 @@ const home = (setup = false) =>
   );
 const privacy = () =>
   html(
-    `<h1>Your data in Forma</h1><p>This community beta is run by the <a href="https://github.com/niharnm/forma-health-mcp">Forma repository owner</a>. Hosting uses ChatGPT Sites and Cloudflare D1. The service associates records with a site-specific identifier. No email address is saved in the fitness database.</p><p>Only upload data you are comfortable sharing with the operator and hosting providers. Health records are not end-to-end encrypted. Do not upload medical records. Use the offline edition to keep logs on your device.</p><p>AI access is opt-in. Read access includes active fitness logs and targets. Notes, memories, planned sessions and change history are excluded. Optional coach access also allows logging meals, workouts and weight and editing goals and timezone. A Shortcut token can upload metrics and workouts. Revoke access in Connections. Your AI provider may retain previous results.</p><p>Records and their edit history persist until cleared. Settings → Start fresh deletes the active hosted log, history and tokens. Provider backups may persist. Free capacity is limited. Export records regularly.</p><p><a href="/">Return to Forma</a></p>`,
+    `<h1>Your data in Forma</h1><p>This community beta is run by the <a href="https://github.com/niharnm/forma-health-mcp">Forma repository owner</a>. Hosting uses ChatGPT Sites and Cloudflare D1. The service associates records with a site-specific identifier. No email address is saved in the fitness database.</p><p>Only upload data you are comfortable sharing with the operator and hosting providers. Health records are not end-to-end encrypted. Do not upload medical records. Use the offline edition to keep logs on your device.</p><p>AI access is opt-in. Read access includes active fitness logs and targets. Notes, memories, planned sessions and change history are excluded. Optional coach access also allows logging meals, workouts and weight and editing goals and timezone. Authorized phone apps can upload selected metrics and workouts. The signed Shortcut retrieves the topics you selected and sends daily readings and, if selected, sleep intervals. Only daily sleep totals are stored. Changing the selection affects future Shortcut runs. It does not delete earlier records. Revoke access in Connections. Your AI provider may retain previous results.</p><p>Records and their edit history persist until cleared. Settings → Start fresh deletes the active hosted log, history and tokens. Provider backups may persist. Free capacity is limited. Export records regularly.</p><p><a href="/">Return to Forma</a></p>`,
   );
 const bad = (message, status = 400) => json({ error: message }, status);
 const descriptions = {
@@ -80,9 +81,13 @@ const versions = [
   "2025-03-26",
   "2024-11-05",
 ];
+const setupHint =
+  "Open the setup link in iPhone Safari. Select topics, copy the key and download. Open Sync Forma in Downloads, paste the key, approve Health and run once unlocked. For automatic updates, schedule Sync Forma in Shortcuts → Automation.";
+const freshHint =
+  "For each health question call the relevant Forma tool again. State the last upload time. Check the requested date and received_fields before using a value. Never imply live device access. If the user needs newer data offer sync_now_url and recheck after the run.";
 async function rpc(req, db, grant) {
   const { method, id, params = {} } = await req.json();
-  const info = { name: "forma-sync", version: "1.3.0" },
+  const info = { name: "forma-sync", version: "1.4.0" },
     capabilities = { tools: { listChanged: false } };
   let result;
   if (method === "initialize")
@@ -93,7 +98,12 @@ async function rpc(req, db, grant) {
       capabilities,
       serverInfo: info,
       instructions:
-        "If Apple Health is not connected, offer the apple_health_setup_url from get_daily_metrics to the user on iPhone. Never request keys in chat. MCP sign-in alone cannot read Apple Health.",
+        freshHint +
+        " After connecting call get_daily_metrics. When last_synced_at is null, guide the user through Apple Health setup at " +
+        new URL("/setup", req.url).href +
+        ". " +
+        setupHint +
+        " Never request a key in chat.",
     };
   else if (method === "server/discover")
     result = { supportedVersions: versions, capabilities, serverInfo: info };
@@ -163,11 +173,21 @@ async function rpc(req, db, grant) {
     );
     try {
       data.meta.diagnostics = await diagnostics(db, grant.owner, data.meta);
-      if (!data.meta.last_synced_at)
-        data.meta.diagnostics.apple_health_setup_url = new URL(
-          "/setup",
-          req.url,
-        ).href;
+      const d = data.meta.diagnostics;
+      d.checked_at = new Date().toISOString();
+      d.sync_now_url = new URL("/sync-now", req.url).href;
+      d.upload_age_seconds = d.last_synced_at
+        ? Math.max(
+            0,
+            Math.floor((Date.now() - Date.parse(d.last_synced_at)) / 1000),
+          )
+        : null;
+      if (!d.last_synced_at) {
+        d.apple_health_setup_url = new URL("/setup", req.url).href;
+        d.next_step = setupHint;
+      } else {
+        d.next_step = freshHint;
+      }
       const value = call(rows, data.meta, params);
       result = {
         content: [
@@ -220,7 +240,17 @@ async function save(db, owner, tool, args, grant) {
   for (let i = 0; i < 3; i++) {
     const { revision, history, meta } = await load(db, owner);
     let result;
-    if (tool === "set_timezone") {
+    if (!grant && tool === "set_health_sharing") {
+      meta.sharing = [
+        ...new Set(
+          z
+            .array(z.enum(Object.keys(topics)))
+            .max(Object.keys(topics).length)
+            .parse(args.fields),
+        ),
+      ];
+      result = { sharing: meta.sharing };
+    } else if (tool === "set_timezone") {
       meta.timezone = z.strictObject(preferences).parse(args).timezone;
       meta.timezone_fixed = true;
       result = { timezone: meta.timezone, saved: true };
@@ -232,6 +262,33 @@ async function save(db, owner, tool, args, grant) {
         log_code: await logCode(owner),
       };
     } else if (grant?.scope === "write_log") {
+      if (args.shortcutVersion) {
+        const allowed =
+          meta.sharing ??
+          (args.shortcutVersion === 1
+            ? [
+                "steps",
+                "active_calories",
+                "weight",
+                "sleep",
+                "hrv",
+                "resting_hr",
+              ]
+            : []);
+        const days = args.days.map((d) =>
+          Object.fromEntries(
+            Object.entries(d).filter(
+              ([k]) => k === "date" || allowed.includes(k),
+            ),
+          ),
+        );
+        args = { ...args, days };
+        if (days.every((d) => Object.keys(d).length === 1))
+          return bad(
+            "No selected readings available. Check Apple Health setup.",
+          );
+        meta.shortcutVersion = args.shortcutVersion;
+      }
       result = {
         log_code: await logCode(owner),
         ...receive(meta, args),
@@ -301,9 +358,13 @@ async function route(req, db, assets) {
   const owner = req.headers.get("oai-authenticated-user-id");
   if (path === "/healthz")
     return json({
-      version: "1.3.0",
+      version: "1.4.0",
       ok: (await db.prepare("SELECT 1 FROM fitness LIMIT 0").all()).success,
     });
+  if (path === "/sync-now")
+    return html(
+      `<h1>Refresh Apple Health</h1><p>On your unlocked iPhone, run Sync Forma. Return to your assistant when the upload finishes.</p><a class="cta" href="shortcuts://run-shortcut?name=Sync%20Forma">Sync now</a><p><a href="/setup">Set up Apple Health</a></p>`,
+    );
   if (path === "/privacy") return privacy();
   if (path === "/signout")
     return Response.redirect(url.origin + "/signout-with-chatgpt", 303);
@@ -364,22 +425,33 @@ async function route(req, db, assets) {
       return bad("Use JSON.", 415);
     if (mcp) return rpc(req, db, grant);
     const input = await req.json();
+    if (input?.format === "forma-choices-v2") {
+      const { meta } = await load(db, grant.owner);
+      return new Response("|" + (meta.sharing ?? []).join("|") + "|", {
+        headers: { "Content-Type": "text/plain" },
+      });
+    }
     if (input?.test === true) {
       z.strictObject({ test: z.literal(true) }).parse(input);
       return save(db, grant.owner, "probe", {}, grant);
     }
+    const shortcutVersion =
+      input?.format === "forma-shortcut-v2"
+        ? 2
+        : input?.format === "forma-shortcut-v1"
+          ? 1
+          : 0;
     let data;
     try {
-      data =
-        input?.format === "forma-shortcut-v1"
-          ? shortcutUpload(input)
-          : upload(input);
+      data = shortcutVersion
+        ? { ...shortcutUpload(input), shortcutVersion }
+        : upload(input);
     } catch {
       return bad(
         "Check JSON fields, local date (yyyy-MM-dd), timezone, numeric readings and workout details. Send one day or up to three unique days.",
       );
     }
-    if (input?.format === "forma-shortcut-v1") {
+    if (shortcutVersion) {
       if (data.days.every((d) => Object.keys(d).length === 1)) {
         const probe = await save(db, grant.owner, "probe", {}, grant);
         if (!probe.ok) return probe;
@@ -421,7 +493,11 @@ async function route(req, db, assets) {
       .all();
     return json({
       ...dashboard(history, day.parse(args.date)),
-      sync: await diagnostics(db, owner, meta),
+      sync: {
+        ...(await diagnostics(db, owner, meta)),
+        sharing: meta.sharing,
+        shortcutVersion: meta.shortcutVersion,
+      },
       agents: agents.results,
       receipt: meta.receipts?.[args.date],
     });

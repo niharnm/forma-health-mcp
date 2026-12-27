@@ -708,3 +708,68 @@ test("iPhone approval binds the single-use callback to the initiating phone and 
     log_code,
   );
 });
+
+test("Each read checks the latest upload, and the Shortcut only saves selected fields", async () => {
+  const { action, send, rpc } = setup();
+  const grant = async (scope) =>
+    (
+      await (
+        await action("chooser", "grant", { name: "test", scopes: [scope] })
+      ).json()
+    ).token;
+  const read = await grant("read"),
+    write = await grant("write_log");
+  const query = async () =>
+    JSON.parse(
+      (
+        await (
+          await rpc(read, "tools/call", {
+            name: "get_daily_metrics",
+            arguments: { date },
+          })
+        ).json()
+      ).result.content[0].text,
+    );
+  const post = (body) => send("/ingest", body, null, write);
+  const choices = async () =>
+    (await post({ format: "forma-choices-v2" })).text();
+  assert.equal(await choices(), "||");
+  assert.match(
+    (await (await rpc(read, "initialize")).json()).result.instructions,
+    /Downloads/,
+  );
+  assert.equal((await query()).upload_age_seconds, null);
+  const select = (fields) =>
+    action("chooser", "set_health_sharing", { fields });
+  assert.equal((await select(["other"])).status, 400);
+  await select(["steps", "walk_run_km", "health_protein"]);
+  assert.equal(await choices(), "|steps|walk_run_km|health_protein|");
+  const input = {
+    format: "forma-shortcut-v2",
+    timezone: "Europe/Paris",
+    d2_date: "2026-12-21",
+    d1_date: "2026-12-22",
+    d0_date: date,
+    weight: "missing;;missing;;180~lb",
+    steps: "12~count;;10~count;;100~count",
+    walk_run_km: "missing;;missing;;2~mi",
+    health_protein: "missing;;missing;;58~g",
+  };
+  assert.equal((await post(input)).status, 200);
+  const report = await query();
+  assert.ok(report.upload_age_seconds >= 0);
+  assert.equal(report.sync_now_url, origin + "/sync-now");
+  assert.equal(report.days[0].weight, null);
+  assert.equal(report.days[0].walk_run_km, 3.2187);
+  assert.equal(report.days[0].health_protein, 58);
+  assert.equal(report.days[0].steps, 100);
+  assert.equal(
+    (await post({ ...input, steps: "12~count;;10~count;;234~count" })).status,
+    200,
+  );
+  assert.equal((await query()).days[0].steps, 234);
+  await select([]);
+  assert.equal(await choices(), "||");
+  assert.equal((await post(input)).status, 400);
+  assert.equal((await query()).days[0].steps, 234);
+});
