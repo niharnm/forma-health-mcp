@@ -26,6 +26,8 @@ targets:
       path: Info.plist
       properties:
         CFBundleDisplayName: Forma
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         CFBundleURLTypes:
           - CFBundleURLSchemes: [forma-health-ios]
         NSHealthShareUsageDescription: Forma reads the categories you select and uploads daily summaries and selected workouts to your Forma Sync account for your connected assistants.

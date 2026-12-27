@@ -23,12 +23,15 @@ jobs:
           swiftc Sources/UploadReceipt.swift Tests/main.swift -o "$RUNNER_TEMP/check-receipts"
           "$RUNNER_TEMP/check-receipts"
           xcodegen generate
-          xcodebuild -quiet -project Forma.xcodeproj -scheme Forma -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+          plutil -lint Sources/PrivacyInfo.xcprivacy
+          bash archive.sh --check
+          grep -q 'PrivacyInfo.xcprivacy in Resources' Forma.xcodeproj/project.pbxproj
+          grep -q 'health-types.json in Resources' Forma.xcodeproj/project.pbxproj
       - name: Package the tested Xcode project without account settings
         run: |
           mkdir -p Forma-iPhone/ios
           cp health-types.json LICENSE Forma-iPhone/
-          cp -R ios/Sources ios/Info.plist ios/Forma.entitlements ios/Forma.xcodeproj ios/README.md ios/project.yml Forma-iPhone/ios/
+          cp -R ios/Sources ios/Tests ios/archive.sh ios/Info.plist ios/Forma.entitlements ios/Forma.xcodeproj ios/README.md ios/project.yml Forma-iPhone/ios/
           find Forma-iPhone -name '*.xcuserstate' -delete
           ditto -c -k --keepParent Forma-iPhone Forma-iPhone.zip
       - uses: actions/upload-artifact@v4
