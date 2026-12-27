@@ -1,3 +1,4 @@
+import topics from "./health-types.json" with { type: "json" };
 import { z } from "zod";
 import { day, metrics, workout, summary, schema } from "./records.js";
 import { brief } from "./brief.js";
@@ -35,10 +36,18 @@ export function upload(input) {
     throw Error("Repeated date");
   return { days, timezone };
 }
-function coverage(received) {
+const basic = [
+  "steps",
+  "active_calories",
+  "sleep",
+  "resting_hr",
+  "hrv",
+  "weight",
+];
+function coverage(received, expected = basic) {
   return {
     received_fields: received,
-    missing_fields: [...fields, "workouts"].filter(
+    missing_fields: [...expected, "workouts"].filter(
       (k) => !received.includes(k),
     ),
   };
@@ -54,7 +63,7 @@ export function receive(meta, { days, timezone }) {
       date: d.date,
       last_synced_at,
       timezone: meta.timezone ?? "UTC",
-      ...coverage(received),
+      ...coverage(received, meta.sharing ?? basic),
     });
   });
   for (const key of Object.keys(meta.receipts).sort().slice(0, -366))
@@ -72,7 +81,15 @@ export function receive(meta, { days, timezone }) {
 const shift = (date, n) =>
   new Date(Date.parse(date) + 86400000 * n).toISOString().slice(0, 10);
 export function report(rows, tool, p, meta) {
+  const visibleFields = new Set([...basic, ...(meta.sharing ?? [])]);
+  for (const row of rows)
+    if (row.tool === "log_metrics")
+      for (const k of Object.keys(row))
+        if (Object.hasOwn(topics, k)) visibleFields.add(k);
   const info = {
+    metric_units: Object.fromEntries(
+      [...visibleFields].map((k) => [k, topics[k][3]]),
+    ),
     ...meta.diagnostics,
     timezone_source: meta.timezone_fixed
       ? "account"
@@ -105,11 +122,13 @@ export function report(rows, tool, p, meta) {
       date,
       last_synced_at: null,
       timezone: info.timezone,
-      ...coverage([]),
+      ...coverage([], meta.sharing ?? basic),
     };
     return {
       ...receipt,
-      ...Object.fromEntries(fields.map((k) => [k, values[k] ?? null])),
+      ...Object.fromEntries(
+        [...visibleFields].map((k) => [k, values[k] ?? null]),
+      ),
       workouts_completed:
         items.filter((r) => r.tool === "log_strength").length ||
         (receipt.received_fields.includes("workouts") ? 0 : null),
@@ -127,7 +146,7 @@ export function report(rows, tool, p, meta) {
   const week = Array.from({ length: 7 }, (_, i) => daily(shift(end, i - 6)));
   const averages = {},
     sample_days = {};
-  for (const key of fields) {
+  for (const key of visibleFields) {
     const samples = week.map((d) => d[key]).filter((v) => v !== null);
     sample_days[key] = samples.length;
     averages[key] = samples.length
