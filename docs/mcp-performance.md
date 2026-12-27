@@ -33,7 +33,11 @@ Run `npm ci` and `npm run bench:mcp` with Node 24. The benchmark uses synthetic 
 | Latest squat sets from ten strength sessions | 1,731 | 124 |
 | Recheck an unchanged week with the prior result available | 257 | 55 |
 
-Only the first comparison preserves all daily readings. The others return less detail by design. Conditional checks also spend tokens to send the tag and establish the initial answer. Use them when repeated checks are expected. The full coaching tool list measured 2,385 tokens against a v1.7 budget of 2,484. CI checks the budget and compares focused results with baseline queries. Local warm handler timings exclude network and production database latency.
+Only the first comparison preserves all daily readings. The others return less detail by design. Conditional checks also spend tokens to send the tag and establish the initial answer. Use them when repeated checks are expected. CI checks the full coaching tool list against the v1.7 budget of 2,484 tokens and compares focused results with baseline queries. Local warm handler timings exclude network and production database latency.
+
+## Tool discovery
+
+The same benchmark measures 2,385 tokens for the full 14-tool catalog and 809 for the six tools returned with a read-only grant. Keeping only `get_day` and `get_daily_metrics` in that read-only result takes 320 tokens. This last measurement simulates a client filter after discovery. It changes neither the response sent over the network nor the connection’s permissions.
 
 ## Client and server design
 

@@ -35,8 +35,8 @@ async function grant(scope) {
 }
 const coach = await grant("coach_full"),
   phone = await grant("write_log");
-const rpc = async (method, params = {}) =>
-  (await request("/api/mcp", { id: 1, jsonrpc: "2.0", method, params }, coach))
+const rpc = async (method, params = {}, key = coach) =>
+  (await request("/api/mcp", { id: 1, jsonrpc: "2.0", method, params }, key))
     .result;
 const call = async (name, args) => {
   const result = await rpc("tools/call", { name, arguments: args });
@@ -148,8 +148,19 @@ const first = await call("get_day", { ...args, compare: "start" });
 const again = await call("get_day", { ...args, compare: first.tag });
 assert.equal(again.unchanged, true);
 compare("Same weekly check, response only", await call("get_day", args), again);
-console.table(results);
 const list = await rpc("tools/list");
+const readOnly = await rpc("tools/list", {}, await grant("read"));
+assert.equal(readOnly.tools.length, 6);
+compare("Discovery, read-only grant", list, readOnly);
+const daily = readOnly.tools.filter(({ name }) =>
+  ["get_day", "get_daily_metrics"].includes(name),
+);
+assert.equal(daily.length, 2);
+compare("Discovery, simulated client filter", readOnly, {
+  ...readOnly,
+  tools: daily,
+});
+console.table(results);
 assert.ok(count(list) <= 2484, "Tool catalog exceeds the v1.7 token budget");
 const times = [];
 for (let i = 0; i < 100; i++) {
