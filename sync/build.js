@@ -7,6 +7,7 @@ await build({
   logLevel: "error",
 });
 const mime = {
+  shortcut: "application/octet-stream",
   js: "text/javascript",
   css: "text/css",
   html: "text/html;charset=utf-8",

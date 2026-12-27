@@ -594,3 +594,77 @@ test("An upload probe ties the Shortcut to the connected log without faking a sy
   assert.equal(workouts.checked_dates.length, 2);
   assert.equal((await get("get_strength_history")).workouts.length, 0);
 });
+
+test("Signed iPhone format reports actual readings, excludes awake time and keeps empty runs separate", async () => {
+  const { send, action, rpc } = setup();
+  const token = async (scope) =>
+    (
+      await (
+        await action("phone", "grant", { name: "Test", scopes: [scope] })
+      ).json()
+    ).token;
+  const write = await token("write_log"),
+    read = await token("read");
+  const day = async () =>
+    JSON.parse(
+      (
+        await (
+          await rpc(read, "tools/call", {
+            name: "get_day",
+            arguments: { date },
+          })
+        ).json()
+      ).result.content[0].text,
+    );
+  const empty = {
+    format: "forma-shortcut-v1",
+    timezone: "Europe/Paris",
+    d2_date: "2026-12-21",
+    d1_date: "2026-12-22",
+    d0_date: date,
+    d0_steps: "missing",
+  };
+  assert.equal((await day()).apple_health_setup_url, origin + "/setup");
+  assert.equal((await send("/ingest", empty, null, read)).status, 403);
+  assert.match(
+    await (await send("/ingest", empty, null, write)).text(),
+    /no readings/,
+  );
+  assert.equal((await day()).last_synced_at, null);
+  const body = {
+    ...empty,
+    d0_steps: "8,432",
+    d1_steps: "0",
+    d0_active_calories: "418,4",
+    d0_active_calories_unit: "kJ",
+    d0_weight: "150",
+    d0_weight_unit: "lb",
+    d0_hrv: "45,7",
+    d0_resting_hr: "58",
+    d0_sleep: [
+      "2026-12-22T22:00:00+01:00|2026-12-23T04:00:00+01:00|Asleep",
+      "2026-12-23T03:00:00+01:00|2026-12-23T06:00:00+01:00|REM",
+      "2026-12-23T06:00:00+01:00|2026-12-23T07:00:00+01:00|Awake",
+    ].join("\n"),
+  };
+  for (let i = 0; i < 2; i++)
+    assert.match(
+      await (await send("/ingest", body, null, write)).text(),
+      /2 of 3/,
+    );
+  const d = await day();
+  assert.equal(d.apple_health_setup_url, undefined);
+  assert.equal(d.items.length, 1);
+  assert.equal(d.metrics.steps, 8432);
+  assert.equal(d.metrics.active_calories, 100);
+  assert.equal(d.metrics.weight, 68.0389);
+  assert.equal(d.metrics.hrv, 45.7);
+  assert.equal(d.metrics.resting_hr, 58);
+  assert.equal(d.metrics.sleep, 8);
+  assert.equal(d.timezone, "Europe/Paris");
+  assert.equal(d.workouts_completed, null);
+  assert.equal(
+    (await send("/ingest", { ...body, d1_date: date }, null, write)).status,
+    400,
+  );
+});
