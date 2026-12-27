@@ -7,10 +7,11 @@
 | Edition | Best for | Where records live |
 | --- | --- | --- |
 | [Forma Sync](docs/sync.md) | Scheduled iPhone Shortcut uploads and six read tools plus six optional coaching tools without managing a server | Hosted beta, sign in with ChatGPT |
+| [Native iPhone companion](ios/README.md) | HealthKit background updates, selected readings and workouts without Shortcuts | Developer build, requires Apple signing |
 | [Device](docs/iphone.md) | Offline logging, file imports and manual coach briefs | Your browser or installed app |
 | [Self-hosted](#self-host) | Full control and 24 tools including writes | Your SQLite database |
 
-The hosted service uses `https://forma-health-sync.roamingbluff64.chatgpt.site/api/mcp`. Each person authorizes their own assistant and sets up their own Shortcut. Device records stay local unless you explicitly import a backup. [Hosted privacy details](https://forma-health-sync.roamingbluff64.chatgpt.site/privacy)
+The hosted service uses `https://forma-health-sync.roamingbluff64.chatgpt.site/api/mcp`. Each person authorizes their own assistant and chooses which Health topics to share. Device records stay local unless you explicitly import a backup. [Hosted privacy details](https://forma-health-sync.roamingbluff64.chatgpt.site/privacy)
 
 [Apple Health setup](docs/apple-health.md) · [Connect your AI](docs/connect.md) · [Self-host](#self-host) · [Security](SECURITY.md) · [MIT license](LICENSE)
 

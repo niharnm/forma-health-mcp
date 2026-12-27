@@ -10,12 +10,20 @@ The offline app and Sync have separate storage. To copy your log once, open the 
 
 ## Set up automatic Apple Health uploads
 
-1. Open [Apple Health setup](https://forma-health-sync.roamingbluff64.chatgpt.site/setup) in iPhone Safari. Sign in with the same account used for the AI connector. Tap **Copy key & download Shortcut**. The signed download is public. The private key is copied separately on your device.
+1. Open [Apple Health setup](https://forma-health-sync.roamingbluff64.chatgpt.site/setup) in iPhone Safari. Sign in with the same account used for the AI connector. Select the Health topics you want, then tap **Copy key & download Shortcut**. The download starts after three seconds. The signed download is public. The private key is copied separately on your device.
 2. Open **Sync Forma.shortcut** in Downloads. Tap **Set Up Shortcut**, paste the key once and tap **Add Shortcut**. Never share your installed copy or paste your key into chat.
-3. Run Sync Forma while unlocked. Allow only the readings you want and approve the upload to Forma. Return to the setup page and tap **Check first upload**. Compare the results with Health before relying on them.
+3. Run Sync Forma while unlocked. iOS may ask about one topic at a time. Allow only the readings you want and approve the upload to Forma. Return to the setup page and tap **Check first upload**. Compare the results with Health before relying on them.
 4. In **Shortcuts → Automation → + → Time of Day**, choose Daily and Run Immediately. Select Sync Forma. Repeat for a second time if desired. [Apple’s automation guide](https://support.apple.com/guide/shortcuts/add-automations-apdfbdbd7123/ios) explains the device controls. A locked phone can prevent Health reads.
 
-Each run requests the last three local dates of steps, active calories, resting heart rate, HRV, weight and sleep. The Shortcut sends daily quantities and sleep interval times and stages to the hosted service. Forma merges overlapping asleep intervals and stores daily totals. Sleep uses a noon-to-noon window and recognizes English stage labels. A watch and phone recording the same activity can inflate raw step or energy sums. Check the totals and filter to one source if needed. Workouts can be logged through your coach or a custom upload. This template does not import individual workouts.
+Every run refreshes today and backfills the prior two local dates. [Sync now](https://forma-health-sync.roamingbluff64.chatgpt.site/sync-now) opens the installed Shortcut on iPhone. An assistant cannot wake a phone remotely. Each hosted read reports the time checked, the age of the last upload in seconds and a refresh link. The upload time is not the measurement time. Ask your assistant to query again after a refresh.
+
+## Choose what to share
+
+The updated Shortcut checks your [topic selection](https://forma-health-sync.roamingbluff64.chatgpt.site/setup) before running Health actions. Start with a few metrics. **Select all** enables all 77 supported topics and can make the first run much longer. Apple controls which topics Shortcuts supports on each OS and may request permissions separately. Missing or unsupported readings are not reported as measured zeros.
+
+Installing the new Shortcut is required once if you used the older six-topic download. Remove the older copy and revoke the old token in Connections. For future changes use **Save choices**. To pause these Shortcut uploads clear all and save. Changes do not delete stored data or revoke Health permissions. Native app and custom API clients have their own selections.
+
+The [topic catalog](../health-types.json) lists the requested labels, daily aggregations and output units. Recognized quantities are converted to those units. Health nutrition fields are separate from manually logged meals to prevent double counting. Sleep sends intervals and stage labels, merges overlap and stores totals. The noon-to-noon window recognizes English stage labels. Multiple devices can inflate raw activity sums. Compare against Health. For individual workouts use a coach, custom upload or the [native companion](../ios/README.md). The native app is an unsigned developer build.
 
 The [open-source builder](../shortcuts/build.py) targets the hosted service only. The public template was signed via Shortcuty without credentials. To rebuild locally on a Mac signed into iCloud, run `python3 shortcuts/build.py /tmp/unsigned.shortcut` then `shortcuts sign --mode anyone --input /tmp/unsigned.shortcut --output "Sync Forma.shortcut"`. The [verification workflow](../.github/workflows/shortcut.yml) checks the archive signature and compares every action and import prompt with the generator. Physical device testing is still needed across iOS versions and locales.
 
