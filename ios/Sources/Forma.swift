@@ -34,6 +34,7 @@ private struct Connection:Codable {
     private var active = Set(UserDefaults.standard.stringArray(forKey:"sharedTopics") ?? [])
     private var current:Task<Void,Never>?
     private var pending = false
+    @Published private(set) var delivery = BackgroundDelivery()
     @Published var connecting = false
     @Published var saving = false
     @Published var receipt = [UploadReceipt.Day]()
@@ -103,6 +104,7 @@ private struct Connection:Codable {
         if let current {await current.value}
         for observer in observers {reader.store.stop(observer)}
         observers.removeAll()
+        delivery = BackgroundDelivery()
         try? await reader.store.disableAllBackgroundDelivery()
         UserDefaults.standard.removeObject(forKey:"sharedTopics")
         guard !requested.isEmpty else {status = "Sharing paused.";return}
@@ -126,7 +128,14 @@ private struct Connection:Codable {
             }
             observers.append(query)
             reader.store.execute(query)
-            reader.store.enableBackgroundDelivery(for:topic.type,frequency:.immediate) { _,_ in }
+            let attempt = delivery.attempt
+            let label = topic.label
+            reader.store.enableBackgroundDelivery(for:topic.type,frequency:.immediate) { enabled, _ in
+                guard !enabled else { return }
+                Task { @MainActor in
+                    self.delivery.record(topic: label, enabled: enabled, attempt: attempt)
+                }
+            }
         }
     }
 
@@ -181,6 +190,7 @@ private struct Connection:Codable {
         current?.cancel()
         for observer in observers {reader.store.stop(observer)}
         observers.removeAll()
+        delivery = BackgroundDelivery()
         reader.store.disableAllBackgroundDelivery {_,_ in }
         SecItemDelete(vault as CFDictionary)
         active=[];selected=[];logCode=nil;last=nil;receipt=[]
@@ -234,6 +244,10 @@ private struct Connection:Codable {
                 }.buttonStyle(.borderedProminent).disabled(model.connecting)
             }
             if !model.status.isEmpty { Text(model.status).font(.footnote).foregroundStyle(.secondary) }
+            if !model.delivery.failedTopics.isEmpty {
+                Text("Background updates unavailable for \(model.delivery.failedTopics.sorted().joined(separator: ", ")). Open Forma to sync.")
+                    .font(.footnote)
+            }
             ForEach(model.receipt, id: \.date) { day in
                 DisclosureGroup(day.date + " · " + String(day.received_fields.count) + " topics") {
                     ForEach(day.received_fields, id: \.self) { key in

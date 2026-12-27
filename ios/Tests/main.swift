@@ -9,3 +9,13 @@ precondition((try? UploadReceipt.verified(receipt, for: payload, logCode: "other
 precondition((try? UploadReceipt.verified(receipt, for: Data(#"{"days":[{"date":"2026-12-27"}]}"#.utf8), logCode: "test")) == nil)
 precondition((try? UploadReceipt.verified(Data("{}".utf8), for: payload, logCode: "test")) == nil)
 print("Upload verification passed")
+
+var delivery = BackgroundDelivery()
+let attempt = delivery.attempt
+delivery.record(topic: "Steps", enabled: false, attempt: attempt)
+delivery.record(topic: "Sleep", enabled: true, attempt: attempt)
+precondition(delivery.failedTopics == ["Steps"])
+delivery = BackgroundDelivery()
+delivery.record(topic: "Steps", enabled: false, attempt: attempt)
+precondition(delivery.failedTopics.isEmpty)
+print("Background delivery status passed")

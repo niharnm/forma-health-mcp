@@ -16,7 +16,7 @@ Download **Forma-iPhone.zip** from the [official release](https://github.com/nih
 ## Verify before distribution
 
 - Start with one known reading and compare its date and units with Health and `get_daily_metrics`. Check weight and distance conversions on devices using both unit systems. Confirm overlapping sleep stages are merged.
-- Add a reading, reopen Forma and check the upload time. Then repeat with the app backgrounded. HealthKit observer delivery is best effort and may be delayed while locked. Verify on real hardware. The CI build has signing disabled and cannot validate background delivery.
+- Add a reading, reopen Forma and check the upload time. Then repeat with the app backgrounded. Builds from main list any topics for which HealthKit could not enable background updates. Open Forma to sync those topics and check the upload receipt. HealthKit observer delivery is best effort and may be delayed while locked. Verify on real hardware. The CI build has signing disabled and cannot validate background delivery.
 - Clear all choices and pause sharing. Confirm subsequent samples stay local. Revoke the iPhone grant in the hosted Connections page and verify a later upload fails. Health permissions, app choices and older shared data are separate.
 - Before TestFlight, review the bundle ID, privacy disclosures, account deletion, hosting, data retention and health data sharing with connected assistant providers. Archive and distribute a signed build through Xcode Organizer using an enrolled Apple Developer account. Keep signing material out of source control.
 

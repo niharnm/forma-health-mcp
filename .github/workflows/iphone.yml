@@ -20,7 +20,7 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE: "1"
       - working-directory: ios
         run: |
-          swiftc Sources/UploadReceipt.swift Tests/main.swift -o "$RUNNER_TEMP/check-receipts"
+          swiftc Sources/BackgroundDelivery.swift Sources/UploadReceipt.swift Tests/main.swift -o "$RUNNER_TEMP/check-receipts"
           "$RUNNER_TEMP/check-receipts"
           xcodegen generate
           plutil -lint Sources/PrivacyInfo.xcprivacy
