@@ -74,3 +74,68 @@ export function snapshot(rows, meta, args, url) {
   }
   return result;
 }
+
+import topics from "../health-types.json" with { type: "json" };
+import { schema, summary } from "../records.js";
+export const seriesInput = {
+  ...schema.get_daily_metrics,
+  fields: z.array(z.string().min(1).max(64)).min(1).max(8).optional(),
+};
+const units = {
+  kcal: "kcal",
+  protein: "g",
+  carbs: "g",
+  fat: "g",
+  ml: "ml",
+  workouts_completed: "count",
+};
+// Group once so a long range does not scan the entire log for every day.
+export function series(rows, meta, args) {
+  const { fields, date, from, to } = z.strictObject(seriesInput).parse(args);
+  if (date && (from || to)) throw Error("Ambiguous dates");
+  const keys = [...new Set(fields)];
+  if (keys.some((k) => !Object.hasOwn(topics, k) && !Object.hasOwn(units, k)))
+    throw Error("Unknown metric");
+  const timezone = meta.timezone ?? "UTC";
+  const end = date ?? to ?? localClock(timezone).date;
+  const start =
+    date ??
+    from ??
+    new Date(Date.parse(end) - 6 * 86400000).toISOString().slice(0, 10);
+  const n = (Date.parse(end) - Date.parse(start)) / 86400000 + 1;
+  if (!Number.isInteger(n) || n < 1 || n > 366) throw Error("Invalid dates");
+  const byDate = new Map();
+  for (const row of rows) {
+    if (!row.date || row.date < start || row.date > end) continue;
+    if (!byDate.has(row.date)) byDate.set(row.date, []);
+    byDate.get(row.date).push(row);
+  }
+  return {
+    timezone,
+    timezone_source: meta.timezone_fixed
+      ? "account"
+      : meta.timezone
+        ? "upload"
+        : "fallback",
+    last_synced_at: meta.last_synced_at ?? null,
+    metric_units: Object.fromEntries(
+      keys.map((k) => [k, topics[k]?.[3] ?? units[k]]),
+    ),
+    days: Array.from({ length: n }, (_, i) => {
+      const date = new Date(Date.parse(start) + i * 86400000)
+        .toISOString()
+        .slice(0, 10);
+      const receipt = meta.receipts?.[date];
+      const { values, items } = summary(byDate.get(date) ?? [], date);
+      const result = { date, last_synced_at: receipt?.last_synced_at ?? null };
+      for (const k of keys) {
+        if (k === "workouts_completed")
+          result[k] =
+            items.filter((r) => r.tool === "log_strength").length ||
+            (receipt?.received_fields.includes("workouts") ? 0 : null);
+        else result[k] = values[k] ?? null;
+      }
+      return result;
+    }),
+  };
+}

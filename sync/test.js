@@ -977,3 +977,54 @@ test("A single compact day read preserves missing values, weekly coverage and lo
       JSON.stringify(full).length / 2,
   );
 });
+test("Field-filtered series retain dates, zero and missing data without unrelated fields", async () => {
+  const { action, send, rpc } = setup();
+  const key = async (scope) =>
+    (await action("runner", "grant", { name: "test", scopes: [scope] })).json();
+  const read = await key("read"),
+    phone = await key("write_log");
+  const query = async (args) =>
+    (
+      await (
+        await rpc(read.token, "tools/call", {
+          name: "get_daily_metrics",
+          arguments: args,
+        })
+      ).json()
+    ).result;
+  assert.equal(
+    (
+      await send(
+        "/ingest",
+        { date, sleep: 6.25, steps: 0, weight: 72, workouts: [] },
+        null,
+        phone.token,
+      )
+    ).status,
+    200,
+  );
+  const args = {
+    from: "2026-12-22",
+    to: date,
+    fields: ["steps", "sleep", "workouts_completed", "protein"],
+  };
+  const result = JSON.parse((await query(args)).content[0].text);
+  assert.deepEqual(Object.keys(result.metric_units), args.fields);
+  assert.equal(result.days.length, 2);
+  assert.equal(result.days[0].steps, null);
+  assert.equal(result.days[0].workouts_completed, null);
+  assert.equal(result.days[1].steps, 0);
+  assert.equal(result.days[1].sleep, 6.25);
+  assert.equal(result.days[1].workouts_completed, 0);
+  assert.equal(result.days[1].protein, null);
+  assert.ok(result.days[1].last_synced_at);
+  assert.equal("weight" in result.days[1], false);
+  for (const invalid of [
+    { date, ...args },
+    { ...args, fields: ["author"] },
+    { ...args, fields: ["__proto__"] },
+    { ...args, fields: [] },
+    { ...args, from: "2021-01-01" },
+  ])
+    assert.ok((await query(invalid)).isError);
+});

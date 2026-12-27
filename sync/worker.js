@@ -1,6 +1,6 @@
 import { home } from "./welcome.js";
 import { localClock } from "../clock.js";
-import { dayInput, snapshot } from "./snapshot.js";
+import { dayInput, snapshot, series, seriesInput } from "./snapshot.js";
 import { automationGuide } from "./automate.js";
 import topics from "../health-types.json" with { type: "json" };
 import { z } from "zod";
@@ -35,7 +35,7 @@ const descriptions = {
   get_strength_history:
     "List strength sessions. Only checked_dates confirm workout coverage.",
   get_daily_metrics:
-    "Get daily steps, active_calories (kcal), sleep (hours), resting_hr (bpm), hrv (ms), weight (kg). Use date or from/to, default last week. Null means unknown. Check day and account last_synced_at and missing_fields before coaching.",
+    "For specific trends request fields (1–8): steps, sleep, resting_hr, hrv, weight, active_calories, kcal, protein, carbs, fat, ml, workouts_completed or Health keys. Date or from/to, default 7 days. Omit fields for full coverage.",
 };
 function call(rows, meta, { name, arguments: args = {} }) {
   if (!Object.hasOwn(descriptions, name)) throw Error("Unknown tool");
@@ -188,7 +188,9 @@ async function rpc(req, db, grant) {
             z.strictObject(
               name === "get_day"
                 ? dayInput
-                : (coachTools[name] ?? schema[name]),
+                : name === "get_daily_metrics"
+                  ? seriesInput
+                  : (coachTools[name] ?? schema[name]),
             ),
             {
               io: "input",
@@ -250,6 +252,17 @@ async function rpc(req, db, grant) {
       (r) => !["save_note", "save_memory", "plan_session"].includes(r.tool),
     );
     try {
+      if (
+        params.name === "get_daily_metrics" &&
+        params.arguments?.fields !== undefined
+      ) {
+        const value = series(rows, data.meta, params.arguments);
+        return json({
+          jsonrpc: "2.0",
+          id,
+          result: { content: [{ type: "text", text: JSON.stringify(value) }] },
+        });
+      }
       if (params.name === "get_day") {
         const brief = snapshot(
           rows,
