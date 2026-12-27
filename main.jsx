@@ -32,6 +32,76 @@ import {
   Flame,
   Database,
 } from "lucide-react";
+function CoachLink({ agents, open, detail = false }) {
+  const [status, notify] = useState("");
+  const coaches = agents.filter(
+    (a) => a.oauth && !a.expired && a.scopes !== "write_log",
+  );
+  const count = coaches.length;
+  const link = location.origin + "/api/mcp";
+  const prompt =
+    "Check Forma for today’s totals and 7-day averages with get_day view=week. Tell me when the data was updated and what is missing.";
+  async function copy(value) {
+    try {
+      await navigator.clipboard.writeText(value);
+      notify(value === link ? "Link copied" : "Prompt copied");
+    } catch {
+      notify("Select the text below to copy");
+    }
+  }
+  return (
+    <section className={"coach-link" + (count ? " granted" : "")}>
+      <div className="coach-title">
+        <span>
+          <Plug size={20} />
+        </span>
+        <div>
+          <b>
+            {count
+              ? count === 1
+                ? "Coach connected"
+                : count + " coaches connected"
+              : "Connect your AI coach"}
+          </b>
+          <small>
+            {count
+              ? coaches.map((a) => a.name).join(" · ")
+              : "ChatGPT, Claude, Grok Bot or another MCP client"}
+          </small>
+        </div>
+      </div>
+      {detail && (
+        <p>
+          Paste this server URL into your assistant’s remote MCP settings.
+          Choose OAuth and approve access. Apple Health is set up separately.
+        </p>
+      )}
+      {detail && <code>{link}</code>}
+      <div className="coach-actions">
+        {(!count || detail) && (
+          <button onClick={() => copy(link)}>Copy MCP link</button>
+        )}
+        {!!count && (
+          <button onClick={() => copy(prompt)}>Copy first prompt</button>
+        )}
+        {!detail && (
+          <button onClick={() => open("Connections")}>
+            {count ? "Manage access" : "How to connect"}
+            <ChevronRight size={15} />
+          </button>
+        )}
+      </div>
+      {status && <small role="status">{status}</small>}
+      {status.startsWith("Select") && (
+        <code>
+          {link}
+          <br />
+          {count ? prompt : ""}
+        </code>
+      )}
+    </section>
+  );
+}
 const tabs = ["Overview", "Training", "Nutrition", "Memory", "Activity"];
 const types = {
   log_meal: ["Meal", Utensils, "orange"],
@@ -603,6 +673,7 @@ function App() {
         </div>
         {tab === "Overview" && (
           <>
+            {hosted && <CoachLink agents={agents} open={open} />}
             <div className="hub">
               {lastSync ? (
                 <button onClick={() => open("Connections")}>
@@ -800,6 +871,9 @@ function App() {
                 today={today}
                 refresh={() => reload((v) => v + 1)}
               />
+            )}
+            {m === "Connections" && hosted && (
+              <CoachLink agents={agents} open={open} detail />
             )}
             {m === "Connections" && (
               <button
@@ -1318,9 +1392,51 @@ function App() {
             )}
             {m === "Connections" && !onDevice && (
               <>
+                {agents.map((a) => (
+                  <div key={a.id} className="row">
+                    <div className="grow">
+                      {a.name}
+                      <small>
+                        {a.owner
+                          ? "Full browser access"
+                          : !hosted
+                            ? a.scopes
+                            : (a.expired
+                                ? "Expired · "
+                                : a.oauth
+                                  ? "OAuth · "
+                                  : "Token · ") +
+                              ({
+                                write_log: "Upload only",
+                                coach_full: "Read and logging",
+                                coach: "Limited logging",
+                                read: "Read only",
+                              }[a.scopes] ?? a.scopes)}
+                      </small>
+                      {hosted && a.direct && (
+                        <button
+                          disabled={busy}
+                          className="setup-link"
+                          onClick={() => act("disable_direct", { id: a.id })}
+                        >
+                          Turn off direct check-ins
+                        </button>
+                      )}
+                      {a.last_sync && (
+                        <small>
+                          Last import {new Date(a.last_sync).toLocaleString()} ·
+                          Through {a.latest_date}
+                        </small>
+                      )}
+                    </div>
+                    <button onClick={() => open("Revoke access", { a })}>
+                      Revoke
+                    </button>
+                  </div>
+                ))}
                 {hosted && (
                   <>
-                    <h3>Forma Sync</h3>
+                    <h3>Apple Health status</h3>
                     {data.sync && (
                       <div className="setup-box">
                         <b>
@@ -1377,11 +1493,11 @@ function App() {
                         </details>
                       </div>
                     )}
-                    <p>
-                      AI read access covers active measurements, workouts,
-                      meals, drinks and targets. Notes, memories and history
-                      stay private. Use a separate token for each connection.
-                    </p>
+                  </>
+                )}
+                <details open={!hosted}>
+                  <summary>Advanced · tokens and manual setup</summary>
+                  {hosted && (
                     <button
                       className="primary"
                       disabled={busy}
@@ -1394,181 +1510,154 @@ function App() {
                     >
                       Create Apple Health upload token
                     </button>
-                    <p>
-                      <a
-                        href="https://github.com/niharnm/forma-health-mcp/blob/main/docs/sync.md"
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        iPhone automation and AI setup guide
-                      </a>
-                    </p>
-                  </>
-                )}
-                <h3>ChatGPT, Claude &amp; Grok Bot</h3>
-                <p>
-                  Add this URL as an OAuth connector. Check the callback domain.
-                  {hosted
-                    ? " Choose Allow read and logging to connect your coach. For read-only clients, create a separate read token below."
-                    : " Approve read access in your browser."}
-                </p>
-                <pre>
-                  {location.origin}
-                  {hosted ? "/api/mcp" : "/mcp"}
-                </pre>
-                <h3>Other clients</h3>
-                <p>
-                  For clients supporting custom headers, use the same URL with a
-                  separate read token in the Authorization header. Otherwise use
-                  Coach brief.
-                </p>
-                <h3>Apple Health</h3>
-                <p>
-                  Use a write_log token in Shortcuts. POST daily totals with
-                  Authorization set to Bearer followed by your token.
-                </p>
-                <pre>{location.origin}/ingest</pre>
-                <details>
-                  <summary>Shortcut example</summary>
-                  <pre>
-                    {JSON.stringify(
-                      { date, steps: 8432, sleep: 7.5, hrv: 54, weight: 74.2 },
-                      null,
-                      2,
-                    )}
-                  </pre>
+                  )}
+                  <h3>ChatGPT, Claude &amp; Grok Bot</h3>
                   <p>
-                    Use local dates, hours, ms and kg. Omit unavailable fields.
-                    Send daily totals, never increments.
+                    Add this URL as an OAuth connector. Check the callback
+                    domain.
+                    {hosted
+                      ? " Choose Allow read and logging to connect your coach. For read-only clients, create a separate read token below."
+                      : " Approve read access in your browser."}
                   </p>
-                </details>
-                {data.receipt && (
-                  <div className="setup-box">
-                    <b>Upload for {date}</b>
-                    <p>
-                      {new Date(data.receipt.last_synced_at).toLocaleString()} ·{" "}
-                      {data.receipt.timezone}
-                    </p>
-                    <p>
-                      Received ·{" "}
-                      {data.receipt.received_fields.join(", ") || "No readings"}
-                      <br />
-                      Missing ·{" "}
-                      {data.receipt.missing_fields.join(", ") || "None"}
-                    </p>
-                  </div>
-                )}
-                {agents.map((a) => (
-                  <div key={a.id} className="row">
-                    <div className="grow">
-                      {a.name}
-                      <small>
-                        {a.owner ? "Full browser access" : a.scopes}
-                      </small>
-                      {hosted && a.direct && (
-                        <button
-                          disabled={busy}
-                          className="setup-link"
-                          onClick={() => act("disable_direct", { id: a.id })}
-                        >
-                          Turn off direct check-ins
-                        </button>
-                      )}
-                      {a.last_sync && (
-                        <small>
-                          Last import {new Date(a.last_sync).toLocaleString()} ·
-                          Through {a.latest_date}
-                        </small>
-                      )}
-                    </div>
-                    <button onClick={() => open("Revoke access", { a })}>
-                      Revoke
-                    </button>
-                  </div>
-                ))}
-                {hosted && (
+                  <pre>
+                    {location.origin}
+                    {hosted ? "/api/mcp" : "/mcp"}
+                  </pre>
+                  <h3>Other clients</h3>
+                  <p>
+                    For clients supporting custom headers, use the same URL with
+                    a separate read token in the Authorization header. Otherwise
+                    use Coach brief.
+                  </p>
+                  <h3>Apple Health</h3>
+                  <p>
+                    Use a write_log token in Shortcuts. POST daily totals with
+                    Authorization set to Bearer followed by your token.
+                  </p>
+                  <pre>{location.origin}/ingest</pre>
                   <details>
-                    <summary>Import a device backup</summary>
+                    <summary>Shortcut example</summary>
+                    <pre>
+                      {JSON.stringify(
+                        {
+                          date,
+                          steps: 8432,
+                          sleep: 7.5,
+                          hrv: 54,
+                          weight: 74.2,
+                        },
+                        null,
+                        2,
+                      )}
+                    </pre>
                     <p>
-                      Only restore into an empty cloud log. The selected JSON
-                      file is uploaded to your account, including any notes and
-                      memories.
+                      Use local dates, hours, ms and kg. Omit unavailable
+                      fields. Send daily totals, never increments.
                     </p>
-                    <label
-                      className="primary"
-                      style={{
-                        display: "block",
-                        textAlign: "center",
-                        cursor: "pointer",
-                      }}
-                    >
-                      Choose JSON file
-                      <input
-                        hidden
-                        style={{ display: "none" }}
-                        type="file"
-                        accept=".json,application/json"
-                        onChange={async (e) => {
-                          const file = e.target.files[0];
-                          e.target.value = "";
-                          if (!file) return;
-                          try {
-                            if (file.size > 10000000)
-                              throw Error("Choose a file smaller than 10 MB.");
-                            const content = JSON.parse(await file.text());
-                            if (!content || typeof content !== "object")
-                              throw Error("Choose a valid JSON file.");
-                            await act("import", content);
-                          } catch (e) {
-                            fail(
-                              e instanceof SyntaxError
-                                ? "This file is not valid JSON."
-                                : e.message,
-                            );
-                          }
-                        }}
-                      />
-                    </label>
                   </details>
-                )}
-                <form onSubmit={submit}>
-                  <label>
-                    Connection name
-                    <input
-                      name="name"
-                      required
-                      maxLength="48"
-                      placeholder="e.g. Apple Health"
-                    />
-                  </label>
-                  {(hosted
-                    ? ["read", "write_log", "coach", "coach_full"]
-                    : [
-                        "read",
-                        "write_log",
-                        "write_memory",
-                        "write_plan",
-                        "undo",
-                      ]
-                  ).map((k) => (
-                    <label className="check" key={k}>
+                  {data.receipt && (
+                    <div className="setup-box">
+                      <b>Upload for {date}</b>
+                      <p>
+                        {new Date(data.receipt.last_synced_at).toLocaleString()}{" "}
+                        · {data.receipt.timezone}
+                      </p>
+                      <p>
+                        Received ·{" "}
+                        {data.receipt.received_fields.join(", ") ||
+                          "No readings"}
+                        <br />
+                        Missing ·{" "}
+                        {data.receipt.missing_fields.join(", ") || "None"}
+                      </p>
+                    </div>
+                  )}
+                  {hosted && (
+                    <details>
+                      <summary>Import a device backup</summary>
+                      <p>
+                        Only restore into an empty cloud log. The selected JSON
+                        file is uploaded to your account, including any notes
+                        and memories.
+                      </p>
+                      <label
+                        className="primary"
+                        style={{
+                          display: "block",
+                          textAlign: "center",
+                          cursor: "pointer",
+                        }}
+                      >
+                        Choose JSON file
+                        <input
+                          hidden
+                          style={{ display: "none" }}
+                          type="file"
+                          accept=".json,application/json"
+                          onChange={async (e) => {
+                            const file = e.target.files[0];
+                            e.target.value = "";
+                            if (!file) return;
+                            try {
+                              if (file.size > 10000000)
+                                throw Error(
+                                  "Choose a file smaller than 10 MB.",
+                                );
+                              const content = JSON.parse(await file.text());
+                              if (!content || typeof content !== "object")
+                                throw Error("Choose a valid JSON file.");
+                              await act("import", content);
+                            } catch (e) {
+                              fail(
+                                e instanceof SyntaxError
+                                  ? "This file is not valid JSON."
+                                  : e.message,
+                              );
+                            }
+                          }}
+                        />
+                      </label>
+                    </details>
+                  )}
+                  <form onSubmit={submit}>
+                    <label>
+                      Connection name
                       <input
-                        type={hosted ? "radio" : "checkbox"}
-                        name="scopes"
-                        value={k}
-                        defaultChecked={k === "read"}
+                        name="name"
+                        required
+                        maxLength="48"
+                        placeholder="e.g. Apple Health"
                       />
-                      {k === "coach_full"
-                        ? "Full coach · includes meals and timezone"
-                        : k === "coach"
-                          ? "Coach · weight, workouts and goals"
-                          : k.replace("_", " ")}
                     </label>
-                  ))}
-                  <button disabled={busy} className="primary">
-                    Create token
-                  </button>
-                </form>
+                    {(hosted
+                      ? ["read", "write_log", "coach", "coach_full"]
+                      : [
+                          "read",
+                          "write_log",
+                          "write_memory",
+                          "write_plan",
+                          "undo",
+                        ]
+                    ).map((k) => (
+                      <label className="check" key={k}>
+                        <input
+                          type={hosted ? "radio" : "checkbox"}
+                          name="scopes"
+                          value={k}
+                          defaultChecked={k === "read"}
+                        />
+                        {k === "coach_full"
+                          ? "Full coach · includes meals and timezone"
+                          : k === "coach"
+                            ? "Coach · weight, workouts and goals"
+                            : k.replace("_", " ")}
+                      </label>
+                    ))}
+                    <button disabled={busy} className="primary">
+                      Create token
+                    </button>
+                  </form>
+                </details>
               </>
             )}
             {m === "Access token" && (

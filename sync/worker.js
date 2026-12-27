@@ -1,3 +1,4 @@
+import { home } from "./welcome.js";
 import { localClock } from "../clock.js";
 import { dayInput, snapshot } from "./snapshot.js";
 import { automationGuide } from "./automate.js";
@@ -17,10 +18,6 @@ import {
 } from "../health.js";
 import { hash, secret, html, json, oauth } from "./auth.js";
 
-const home = (path) =>
-  html(
-    `<h1>Connect your fitness log to your AI coach.</h1><p>Check in from your browser, import an Apple Health export or schedule uploads with Shortcuts. Choose which assistants can read your training, nutrition and recovery data.</p><a class="cta" href="/signin-with-chatgpt${path !== "/" ? "?return_to=" + encodeURIComponent(path) : ""}" target="_top">Sign in with ChatGPT</a><details style="margin-top:22px"><summary style="cursor:pointer;font-weight:600">How do I connect Apple Health?</summary><p>Open this page in Safari and sign in. Choose <b>Set up Apple Health</b>. Enter a few readings or review a Health export without installing anything. For automatic updates, choose Shortcuts.</p><p>Apple Health permissions are granted to Shortcuts. Adding the icon alone does not grant access.</p></details><p><a href="https://niharnm.github.io/forma-health-mcp/">Use the offline app instead</a></p><small>Forma is an independent open-source project. This optional hosted beta uses your ChatGPT sign-in for identity. Records are stored on the operator’s hosted database, accessible to the operator. No records are imported automatically when you sign in. You can export and delete your log in Settings. <a href="/privacy">Privacy details</a></small>`,
-  );
 const privacy = () =>
   html(
     `<h1>Your data in Forma</h1><p>This community beta is run by the <a href="https://github.com/niharnm/forma-health-mcp">Forma repository owner</a>. Hosting uses ChatGPT Sites and Cloudflare D1. The service associates records with a site-specific identifier. No email address is saved in the fitness database. Browser imports parse the export locally. Only approved daily totals are submitted. Coach check-in drafts are stored temporarily for review, expire after ten minutes and are purged on save, replacement or subsequent cleanup.</p><p>Only upload data you are comfortable sharing with the operator and hosting providers. Health records are not end-to-end encrypted. Do not upload medical records. Use the offline edition to keep logs on your device.</p><p>AI access is opt-in. Read access includes active fitness logs and targets. Notes, memories, planned sessions and change history are excluded. Approving direct check-ins lets that connection update six daily measurements without further browser review. Disable this in Connections. Optional coach access also allows logging meals, workouts and weight and editing goals and timezone. Authorized phone apps can upload selected metrics and workouts. The signed Shortcut retrieves the topics you selected and sends daily readings and, if selected, sleep intervals. Only daily sleep totals are stored. Changing the selection affects future Shortcut runs. It does not delete earlier records. Revoke access in Connections. Your AI provider may retain previous results.</p><p>Records and their edit history persist until cleared. Settings → Start fresh deletes the active hosted log, history and tokens. Provider backups may persist. Free capacity is limited. Export records regularly.</p><p><a href="/">Return to Forma</a></p>`,
@@ -709,7 +706,7 @@ async function route(req, db, assets) {
     const { history, meta } = await load(db, owner);
     const agents = await db
       .prepare(
-        "SELECT id,name,scope AS scopes,last_sync,latest_date FROM grants WHERE owner=?",
+        "SELECT id,name,scope AS scopes,last_sync,latest_date, client IS NOT NULL AS oauth, coalesce(deadline,expires) AS valid_until FROM grants WHERE owner=?",
       )
       .bind(owner)
       .all();
@@ -722,6 +719,7 @@ async function route(req, db, assets) {
       },
       agents: agents.results.map((a) => ({
         ...a,
+        expired: a.valid_until != null && a.valid_until <= Date.now(),
         direct: meta.direct?.includes(a.id) ?? false,
       })),
       receipt: meta.receipts?.[args.date],

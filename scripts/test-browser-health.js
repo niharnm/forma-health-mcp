@@ -7,11 +7,13 @@ import { chromium } from "playwright";
 import { ZipWriter, BlobWriter, TextReader } from "@zip.js/zip.js";
 const DB = testDatabase(),
   writes = [];
+let signedIn = false;
 const server = createServer(async (req, res) => {
   const chunks = [];
   for await (const c of req) chunks.push(c);
   const body = chunks.length ? Buffer.concat(chunks) : undefined;
-  const headers = { ...req.headers, "oai-authenticated-user-id": "runner" };
+  const headers = { ...req.headers };
+  if (signedIn) headers["oai-authenticated-user-id"] = "runner";
   const response = await worker.fetch(
     new Request(origin + req.url, { headers, method: req.method, body }),
     { DB },
@@ -36,7 +38,10 @@ const post = async (path, data, token) =>
   ).json();
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 try {
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const page = await browser.newPage({
+    permissions: ["clipboard-read", "clipboard-write"],
+    viewport: { width: 390, height: 844 },
+  });
   page.setDefaultTimeout(4000);
   page.on("pageerror", (err) => console.error(err.message));
   page.on("request", (req) => {
@@ -57,6 +62,19 @@ try {
   );
   const buffer = Buffer.from(await (await zip.close()).arrayBuffer());
   try {
+    await page.goto(origin);
+    if (process.env.SHOTS) await page.screenshot({ path: "/tmp/front7.png" });
+    await page.getByText("Copy MCP link").click();
+    await page.getByText("Copied · paste in your assistant").waitFor();
+    assert.equal(
+      await page.evaluate(() => navigator.clipboard.readText()),
+      origin + "/api/mcp",
+    );
+    signedIn = true;
+    await page.goto(origin);
+    await page.getByText("How to connect").click();
+    await page.locator(".dialog").getByText("Copy MCP link").click();
+    await page.locator(".dialog").getByText("Link copied").waitFor();
     const response = await page.goto(origin + "/import-health");
     assert.match(
       response.headers()["content-security-policy"],
@@ -136,7 +154,30 @@ try {
         .values.steps,
       3021,
     );
-    console.log("Reviewed ZIP and draft passed");
+    await DB.prepare("UPDATE grants SET client=? WHERE name=?")
+      .bind("example", "Coach")
+      .run();
+    await page.goto(origin);
+    await page.getByText("Coach connected").waitFor();
+    if (process.env.SHOTS) await page.screenshot({ path: "/tmp/dash7.png" });
+    await page.getByText("Copy first prompt").click();
+    await page.getByText("Prompt copied").waitFor();
+    assert.match(
+      await page.evaluate(() => navigator.clipboard.readText()),
+      /get_day view=week/,
+    );
+    await page.getByText("Manage access").click();
+    await page.getByText("OAuth · Read and logging").waitFor();
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    if (process.env.SHOTS) {
+      await page.waitForTimeout(450);
+      await page.screenshot({ path: "/tmp/manage7.png" });
+    }
+    console.log("Connector links, permissions, ZIP and draft passed");
   } catch (err) {
     console.error((await page.locator("body").innerText()).slice(-430));
     throw err;

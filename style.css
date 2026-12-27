@@ -1303,3 +1303,101 @@ p {
   font-weight: 600;
   color: #235b47;
 }
+.coach-link {
+  background: #fff;
+  border: 1px solid #e0e5de;
+  border-radius: 20px;
+  padding: 18px;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 22px;
+  flex-wrap: wrap;
+}
+.coach-link.granted {
+  background: #edf6ef;
+  border-color: #d5e7d9;
+}
+.coach-title,
+.coach-actions,
+.coach-actions button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.coach-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.coach-title > span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  background: #fff1e8;
+  color: #d25527;
+}
+.granted .coach-title > span {
+  background: #d8eddd;
+  color: #206e47;
+}
+.coach-title b {
+  font-size: 16px;
+  letter-spacing: -0.35px;
+}
+.coach-link small {
+  display: block;
+  font-size: 13px;
+  color: #53635a;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+.coach-link code {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.coach-actions {
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.coach-actions button {
+  font-size: 13px;
+  font-weight: 600;
+  padding: 10px 5px;
+  gap: 2px;
+  min-height: 42px;
+  color: #355747;
+}
+.coach-actions button:first-child {
+  color: white;
+  background: #242924;
+  border-radius: 13px;
+  padding: 10px 14px;
+}
+.coach-link p {
+  margin: 0;
+}
+.dialog .coach-link {
+  padding: 16px;
+  margin: 14px 0;
+}
+.coach-link [role="status"] {
+  flex-basis: 100%;
+  color: #26573a;
+}
+@media (max-width: 560px) {
+  .coach-link {
+    padding: 14px;
+  }
+  .coach-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .coach-title small {
+    font-size: 12px;
+  }
+}
