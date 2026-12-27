@@ -22,6 +22,10 @@ app.post("/api/action", ({ body: { tool, args } }, res) => {
       rows: [],
       history: [],
     });
+  if (tool === "set_health_sharing") {
+    sync.sharing = args.fields;
+    return res.json({ sharing: args.fields });
+  }
   if (tool === "set_timezone") {
     sync.timezone = args.timezone;
     return res.json({ saved: true });
@@ -120,8 +124,26 @@ try {
   await click("Apple Health setup");
   await p.getByText("Connect Apple Health", { exact: true }).waitFor();
   await p.goto("http://127.0.0.1:" + server.address().port + "/setup");
+  await p.getByText("0 of 77 selected").waitFor();
+  assert.ok(
+    await p
+      .getByRole("button", { name: "Copy key & download Shortcut" })
+      .isDisabled(),
+  );
+  await click("Select all");
+  await p.getByText("77 of 77 selected").waitFor();
+  await click("Clear all");
+  await p.locator(".topics summary").first().click();
+  await p
+    .getByRole("checkbox", { name: "Steps", exact: false })
+    .first()
+    .check();
+  await p.getByText("1 of 77 selected").waitFor();
   const download = p.waitForEvent("download");
+  const started = Date.now();
   await click("Copy key & download Shortcut");
+  await p.getByText("Open Sync Forma in Downloads").waitFor();
+  assert.deepEqual(sync.sharing, ["steps"]);
   assert.equal((await download).suggestedFilename(), "Sync Forma.shortcut");
   assert.equal(
     await p.evaluate(() => navigator.clipboard.readText()),
@@ -132,7 +154,8 @@ try {
       JSON.stringify(localStorage).includes("synthetic-value"),
     )),
   );
-  await p.getByText("Upload key copied").waitFor();
+  assert.ok(Date.now() - started >= 2900);
+  await p.getByText(/Key copied/).waitFor();
   assert.deepEqual(errors, []);
   console.log(
     "Passed Apple Health setup, permission selection, masked header copying, scoped upload verification and scheduling.",
