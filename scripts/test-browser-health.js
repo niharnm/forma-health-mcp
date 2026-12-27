@@ -57,7 +57,11 @@ try {
   );
   const buffer = Buffer.from(await (await zip.close()).arrayBuffer());
   try {
-    await page.goto(origin + "/import-health");
+    const response = await page.goto(origin + "/import-health");
+    assert.match(
+      response.headers()["content-security-policy"],
+      /connect-src .self./,
+    );
     const modal = page.locator(".browser-health");
     await modal.locator("input[type=date]").fill(date);
     await modal.locator("input[type=file]").setInputFiles({

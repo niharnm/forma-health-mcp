@@ -759,5 +759,20 @@ export async function handle(req, db, assets) {
   res.headers.set("Referrer-Policy", authPage ? "same-origin" : "no-referrer");
   res.headers.set("X-Content-Type-Options", "nosniff");
   res.headers.set("X-Frame-Options", "DENY");
+  if (path.startsWith("/assets/export-worker-")) {
+    // Imports use only the user-selected Blob. Block network requests in the parser.
+    res.headers.set(
+      "Content-Security-Policy",
+      "default-src 'none'; connect-src 'none'",
+    );
+  } else if (
+    res.headers.get("Content-Type")?.startsWith("text/html") &&
+    !res.headers.has("Content-Security-Policy")
+  ) {
+    res.headers.set(
+      "Content-Security-Policy",
+      "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+    );
+  }
   return res;
 }
