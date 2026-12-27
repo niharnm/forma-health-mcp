@@ -6,7 +6,7 @@
 
 | Edition | Best for | Where records live |
 | --- | --- | --- |
-| [Forma Sync](docs/sync.md) | Scheduled iPhone Shortcut uploads and six read tools plus four optional coaching tools without managing a server | Hosted beta, sign in with ChatGPT |
+| [Forma Sync](docs/sync.md) | Scheduled iPhone Shortcut uploads and six read tools plus six optional coaching tools without managing a server | Hosted beta, sign in with ChatGPT |
 | [Device](docs/iphone.md) | Offline logging, file imports and manual coach briefs | Your browser or installed app |
 | [Self-hosted](#self-host) | Full control and 24 tools including writes | Your SQLite database |
 
