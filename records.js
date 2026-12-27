@@ -92,23 +92,17 @@ const schema = {
 };
 const active = (r) =>
   !r.deleted && (!r.expires_at || Date.parse(r.expires_at) > Date.now());
-const defaults = {
-  steps: 10000,
-  kcal: 2400,
-  protein: 150,
-  carbs: 270,
-  fat: 80,
-  water: 3000,
-};
 function summary(rows, date) {
   const items = rows.filter((r) => r.date === date);
-  const goals = { ...defaults };
+  const goals = Object.fromEntries(
+    Object.keys(targets).map((key) => [key, null]),
+  );
   for (const id of [
     "goals",
     "weekday" + new Date(date).getUTCDay(),
     "targets" + date,
   ])
-    for (const k in defaults)
+    for (const k in goals)
       goals[k] = rows.find((r) => r.id === id)?.[k] ?? goals[k];
   const values = { ...items.find((r) => r.tool === "log_metrics") };
   const weight = items

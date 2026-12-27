@@ -510,6 +510,7 @@ test("An upload probe ties the Shortcut to the connected log without faking a sy
     JSON.parse((await call(...args)).content[0].text);
   const before = await get("get_day", { date });
   assert.equal(before.upload_token_configured, false);
+  assert.ok(Object.values(before.goals).every((v) => v === null));
   assert.equal(before.workouts_completed, null);
   for (const k of ["kcal", "protein", "carbs", "fat", "ml"])
     assert.equal(before.values[k], null);
