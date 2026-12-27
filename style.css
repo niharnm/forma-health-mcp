@@ -1282,3 +1282,24 @@ p {
   margin-right: 8px;
   accent-color: #217653;
 }
+.paste-readings {
+  background: #f2f5f1;
+  padding: 15px;
+  border-radius: 15px;
+  margin-bottom: 18px;
+}
+.paste-readings textarea {
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+  font-size: 16px;
+  padding: 12px;
+  resize: vertical;
+  border-radius: 12px;
+  border: 1px solid #c6cdc9;
+}
+.paste-readings summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #235b47;
+}

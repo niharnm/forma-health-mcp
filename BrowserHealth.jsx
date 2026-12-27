@@ -1,3 +1,4 @@
+import { parseReadings } from "./readings.js";
 import React, { useState, useRef, useEffect } from "react";
 import { FileUp, CheckCircle2, ArrowRight, NotebookPen } from "lucide-react";
 import topics from "./health-types.json";
@@ -33,6 +34,52 @@ const keys = [
   "resting_hr",
   "hrv",
 ];
+function PasteReadings() {
+  const source = useRef(null);
+  const [status, report] = useState("");
+  function extract() {
+    const box = source.current;
+    const entries = Object.entries(parseReadings(box.value));
+    let count = 0;
+    for (const [key, value] of entries) {
+      const field = box.form.elements.namedItem(key);
+      if (field && !field.value) {
+        field.value = String(value);
+        count++;
+      }
+    }
+    if (count) box.value = "";
+    report(
+      count
+        ? "Filled " +
+            count +
+            " of 6 fields. Check units, date and any missing readings before saving."
+        : "No new readings found. Use a label or unit for each number and separate readings with commas or new lines.",
+    );
+  }
+  return (
+    <details className="paste-readings">
+      <summary>Paste or dictate readings</summary>
+      <p>
+        Copy text from a screenshot with Live Text or use your keyboard mic. Use
+        English labels and one day at a time. Forma reads this text locally.
+      </p>
+      <textarea
+        ref={source}
+        maxLength={4096}
+        autoComplete="off"
+        spellCheck="false"
+        rows={3}
+        aria-label="Readings to preview"
+        placeholder="8,000 steps, slept 7 hours 20 minutes, HRV 45 ms, 160 lb"
+      />
+      <button type="button" className="setup-link" onClick={extract}>
+        Fill empty fields
+      </button>
+      <p role="status">{status}</p>
+    </details>
+  );
+}
 export function BrowserHealth({ mode, api, today, finish, known }) {
   const ticket =
     mode === "Quick check-in"
@@ -116,6 +163,7 @@ export function BrowserHealth({ mode, api, today, finish, known }) {
                 ? "Review your coach’s draft. Correct or clear any reading before saving."
                 : "Enter only the readings you want to share."}
             </p>
+            {!ticket && <PasteReadings />}
             <label>
               Local date
               <input

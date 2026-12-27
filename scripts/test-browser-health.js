@@ -116,6 +116,22 @@ try {
     assert.equal(day.metrics.hrv, null);
     assert.equal((await call("log_check_in", { date, hrv: 38 })).saved, true);
     assert.equal(day.last_synced_at, null);
+    await page.goto(origin + "/check-in");
+    await modal.getByText("Paste or dictate readings").click();
+    await modal
+      .locator("textarea")
+      .fill("PRIVATE_NOTE, 3,021 steps, 150 lb, slept 8 hours");
+    await modal.getByText("Fill empty fields").click();
+    assert.equal(await modal.locator("[name=weight]").inputValue(), "68.04");
+    await modal.locator("[name=sleep]").fill("");
+    await modal.getByText("Save check-in").click();
+    await modal.getByText("Saved to Forma").waitFor();
+    assert.doesNotMatch(writes.join(""), /PRIVATE_NOTE/);
+    assert.equal(
+      JSON.parse(writes.filter((x) => x.includes("save_check_in")).at(-1)).args
+        .values.steps,
+      3021,
+    );
     console.log("Reviewed ZIP and draft passed");
   } catch (err) {
     console.error((await page.locator("body").innerText()).slice(-430));
