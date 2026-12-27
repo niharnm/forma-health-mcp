@@ -9,6 +9,9 @@ const app = express();
 let agents = [];
 const sync = { log_code: "test-log" };
 app.use(express.json(), express.static("dist-sync/client"));
+app.get("/setup", (req, res) =>
+  res.sendFile("index.html", { root: "dist-sync/client" }),
+);
 app.post("/api/start", (req, res) => res.json({ ok: true }));
 app.post("/api/action", ({ body: { tool, args } }, res) => {
   if (tool === "dashboard")
@@ -45,6 +48,7 @@ try {
   await p.goto("http://127.0.0.1:" + server.address().port);
   const click = (name) => p.getByRole("button", { name, exact: true }).click();
   await click("Set up Apple Health");
+  await click("Use manual setup instead");
   await p.getByText("Add to Home Screen · optional").waitFor();
   if (process.env.SCREENSHOT) {
     await p
@@ -114,7 +118,21 @@ try {
   await p.locator("[aria-label=Close]").click();
   await p.locator('[title="Settings"]').click();
   await click("Apple Health setup");
-  await p.getByText("Step 1 of 5").waitFor();
+  await p.getByText("Connect Apple Health", { exact: true }).waitFor();
+  await p.goto("http://127.0.0.1:" + server.address().port + "/setup");
+  const download = p.waitForEvent("download");
+  await click("Copy key & download Shortcut");
+  assert.equal((await download).suggestedFilename(), "Sync Forma.shortcut");
+  assert.equal(
+    await p.evaluate(() => navigator.clipboard.readText()),
+    "synthetic-value",
+  );
+  assert.ok(
+    !(await p.evaluate(() =>
+      JSON.stringify(localStorage).includes("synthetic-value"),
+    )),
+  );
+  await p.getByText("Upload key copied").waitFor();
   assert.deepEqual(errors, []);
   console.log(
     "Passed Apple Health setup, permission selection, masked header copying, scoped upload verification and scheduling.",
