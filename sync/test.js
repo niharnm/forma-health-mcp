@@ -244,7 +244,7 @@ test("Grok Bot can register its callback set and sign in with PKCE", async () =>
     const id = form.match(/name="id" type="hidden" value="([^"]+)"/)[1];
     const consent = await send(
       "/consent",
-      new URLSearchParams({ id }),
+      new URLSearchParams({ id, logging: "yes" }),
       "runner",
     );
     const callback = new URL(consent.headers.get("location"));
@@ -313,7 +313,8 @@ test("Grok Bot resumes the original connector after hosted account sign-in", asy
   const consent = await send(resume, null, "runner");
   const form = await consent.text();
   assert.match(form, /www\.cursor\.com/);
-  assert.match(form, /Allow read access/);
+  assert.doesNotMatch(form, /Allow read access/);
+  assert.match(form, /Allow read and logging/);
   assert.equal((await send(resume, null, "runner")).status, 410);
   assert.equal(
     (await send("/connect/resume/" + secret(), null, "runner")).status,
@@ -324,7 +325,7 @@ test("Grok Bot resumes the original connector after hosted account sign-in", asy
   const id = form.match(/name="id" type="hidden" value="([^"]+)"/)[1];
   const approval = await send(
     "/consent",
-    new URLSearchParams({ id }),
+    new URLSearchParams({ id, logging: "yes" }),
     "runner",
   );
   assert.equal(approval.status, 303);
