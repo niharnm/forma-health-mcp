@@ -163,7 +163,7 @@ test("Delegated consent is account-bound and uses single-use codes and rotating 
   assert.equal(next.scope, "read coach");
   assert.equal(
     (await (await rpc(next.access_token)).json()).result.tools.length,
-    12,
+    13,
   );
   assert.equal((await refresh()).status, 400);
   assert.equal((await rpc(t.access_token)).status, 401);
@@ -772,4 +772,71 @@ test("Each read checks the latest upload, and the Shortcut only saves selected f
   assert.equal(await choices(), "||");
   assert.equal((await post(input)).status, 400);
   assert.equal((await query()).days[0].steps, 234);
+});
+
+test("A coach can prepare numbers but only the owner can review and save them", async () => {
+  const { action, rpc } = setup();
+  const key = async (scope) =>
+    (
+      await (
+        await action("owner", "grant", { name: "assistant", scopes: [scope] })
+      ).json()
+    ).token;
+  const coach = await key("coach_full"),
+    read = await key("read");
+  const call = async (token, name, args) =>
+    (await (await rpc(token, "tools/call", { name, arguments: args })).json())
+      .result;
+  const day = async () =>
+    JSON.parse((await call(read, "get_day", { date })).content[0].text);
+  const args = { date, steps: 1587, sleep: 7 };
+  assert.ok((await call(read, "prepare_check_in", args)).isError);
+  assert.ok(
+    (await call(coach, "prepare_check_in", { ...args, image: "no" })).isError,
+  );
+  const draft = JSON.parse(
+    (await call(coach, "prepare_check_in", args)).content[0].text,
+  );
+  assert.equal(draft.saved, false);
+  const ticket = new URL(draft.review_url).pathname.split("/").at(-1);
+  assert.equal((await day()).metrics.steps, null);
+  assert.equal((await action("other", "get_check_in", { ticket })).status, 404);
+  assert.deepEqual(
+    (await (await action("owner", "get_check_in", { ticket })).json()).values,
+    args,
+  );
+  assert.equal(
+    (
+      await action("owner", "save_check_in", {
+        ticket,
+        values: { date, steps: 1200 },
+      })
+    ).status,
+    200,
+  );
+  assert.equal((await action("owner", "get_check_in", { ticket })).status, 404);
+  const result = await day();
+  assert.equal(result.metrics.steps, 1200);
+  assert.equal(result.metrics.sleep, null);
+  assert.equal(result.last_synced_at, null);
+  assert.equal(result.last_browser_update.method, "check_in");
+  assert.equal(
+    (
+      await action("owner", "save_export", {
+        days: [{ date, steps: 9999, sleep: 6.5 }],
+      })
+    ).status,
+    200,
+  );
+  assert.equal((await day()).metrics.steps, 1200);
+  assert.equal((await day()).metrics.sleep, 6.5);
+  assert.equal((await day()).last_synced_at, null);
+  assert.equal(
+    (
+      await action("owner", "save_export", {
+        days: [{ date, steps: 1, sourceName: "private" }],
+      })
+    ).status,
+    400,
+  );
 });
