@@ -40,6 +40,7 @@ const workout = {
   name: str,
   minutes: positive,
   sport: str.default("Strength"),
+  average_hr: num.positive().max(300).optional(),
   exercises,
 };
 const metrics = {
@@ -74,7 +75,7 @@ const schema = {
   log_meal: {
     ...time,
     name: str,
-    kcal: positive,
+    kcal: num,
     protein: num,
     carbs: num,
     fat: num,
@@ -115,11 +116,12 @@ function summary(rows, date) {
     .sort((a, b) => a.time.localeCompare(b.time))
     .at(-1);
   if (weight) values.weight = weight.weight;
-  for (const k of ["ml", "protein", "carbs", "fat", "kcal"])
-    values[k] = items.reduce(
-      (s, r) => s + (r[k] && r.tool !== "set_day_targets" ? r[k] : 0),
-      0,
+  for (const k of ["ml", "protein", "carbs", "fat", "kcal"]) {
+    const logged = items.filter(
+      (r) => r.tool === (k === "ml" ? "log_drink" : "log_meal") && r[k] != null,
     );
+    values[k] = logged.length ? logged.reduce((sum, r) => sum + r[k], 0) : null;
+  }
   return { date, goals, values, items };
 }
 const normalize = (s) =>

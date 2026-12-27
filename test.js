@@ -92,7 +92,7 @@ test("Forma browser, ingestion and MCP integration", async (t) => {
     ),
   );
   assert.match(await b.call("get_coach_brief", { date }), /steps 101/);
-  assert.equal((await b.call("get_workouts")).length, 1);
+  assert.equal((await b.call("get_workouts")).workouts.length, 1);
   assert.equal((await b.call("get_day", { date })).values.steps, 101);
   const old = await a.call("log_metrics", { date, steps: 300 });
   await a.call("log_metrics", { date, steps: 600 });

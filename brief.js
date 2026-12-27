@@ -36,7 +36,9 @@ export function brief(rows, date, days = 7) {
         r.name +
           " (" +
           r.minutes +
-          " min)" +
+          " min" +
+          (r.average_hr != null ? ", avg HR " + r.average_hr + " bpm" : "") +
+          ")" +
           (r.exercises || [])
             .map(
               (e) =>

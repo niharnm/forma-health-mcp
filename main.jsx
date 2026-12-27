@@ -187,7 +187,12 @@ function description(r) {
     {
       log_meal: r.kcal + " kcal",
       log_drink: r.ml + " ml",
-      log_strength: r.minutes + " min",
+      log_strength:
+        r.sport +
+        " · " +
+        r.minutes +
+        " min" +
+        (r.average_hr ? " · " + r.average_hr + " bpm" : ""),
       plan_session: r.minutes + " min",
       log_weight: r.weight + " kg",
       save_memory: r.kind,
@@ -304,12 +309,22 @@ function App() {
       v.resting_hr ?? "—",
       "bpm",
     ],
-    ["ml", "Hydration", Droplets, "blue", +(v.ml / 1000).toFixed(3), "L"],
+    [
+      "ml",
+      "Hydration",
+      Droplets,
+      "blue",
+      v.ml == null ? "—" : +(v.ml / 1000).toFixed(3),
+      "L",
+    ],
   ];
   const series = (k) =>
     Array.from({ length: 14 }, (_, i) => {
       const rs = rows.filter((r) => r.date === shift(date, i - 13));
-      if (k === "ml") return rs.reduce((s, r) => s + (r.ml || 0), 0);
+      if (k === "ml")
+        return !rs.some((r) => r.tool === "log_drink")
+          ? null
+          : rs.reduce((s, r) => s + (r.ml || 0), 0);
       return (
         (k === "weight" &&
           rs
@@ -394,7 +409,11 @@ function App() {
         </div>
         <div>
           <strong>{number(v.kcal)}</strong> <span>/ {number(g.kcal)} kcal</span>
-          <small>{number(remaining)} kcal remaining</small>
+          <small>
+            {v.kcal == null
+              ? "No meals logged"
+              : number(remaining) + " kcal remaining"}
+          </small>
         </div>
       </div>
       {["protein", "carbs", "fat"].map((k) => (

@@ -60,14 +60,14 @@ function coverage(received) {
 export function receive(meta, { days, timezone }) {
   const last_synced_at = new Date().toISOString();
   meta.last_synced_at = last_synced_at;
-  meta.timezone = timezone ?? meta.timezone ?? "UTC";
+  if (timezone && !meta.timezone_fixed) meta.timezone = timezone;
   meta.receipts ??= {};
   const receipts = days.map((d) => {
     const received = Object.keys(d).filter((k) => k !== "date");
     return (meta.receipts[d.date] = {
       date: d.date,
       last_synced_at,
-      timezone: meta.timezone,
+      timezone: meta.timezone ?? "UTC",
       ...coverage(received),
     });
   });
@@ -75,7 +75,7 @@ export function receive(meta, { days, timezone }) {
     delete meta.receipts[key];
   return {
     last_synced_at,
-    timezone: meta.timezone,
+    timezone: meta.timezone ?? "UTC",
     days: receipts,
     latest_date: days
       .flatMap((d) => [d.date, ...(d.workouts ?? []).map((w) => w.date)])
@@ -87,9 +87,31 @@ const shift = (date, n) =>
   new Date(Date.parse(date) + 86400000 * n).toISOString().slice(0, 10);
 export function report(rows, tool, p, meta) {
   const info = {
+    ...meta.diagnostics,
+    timezone_source: meta.timezone_fixed
+      ? "account"
+      : meta.timezone
+        ? "upload"
+        : "fallback",
+
     last_synced_at: meta.last_synced_at ?? null,
     timezone: meta.timezone ?? "UTC",
   };
+  if (["get_workouts", "get_strength_history"].includes(tool)) {
+    const inRange = (date) =>
+      (!p.from || date >= p.from) && (!p.to || date <= p.to);
+    const workouts = rows.filter(
+      (r) =>
+        r.tool === "log_strength" &&
+        inRange(r.date) &&
+        (tool === "get_workouts" || r.sport.toLowerCase() === "strength"),
+    );
+    const checked_dates = Object.values(meta.receipts ?? {})
+      .filter((d) => inRange(d.date) && d.received_fields.includes("workouts"))
+      .map((d) => d.date)
+      .sort();
+    return { ...info, checked_dates, workouts };
+  }
   const end = p.date ?? p.to ?? localClock(info.timezone).date;
   function daily(date) {
     const { values, items } = summary(rows, date);
@@ -102,11 +124,20 @@ export function report(rows, tool, p, meta) {
     return {
       ...receipt,
       ...Object.fromEntries(fields.map((k) => [k, values[k] ?? null])),
-      workouts_completed: items.filter((r) => r.tool === "log_strength").length,
+      workouts_completed:
+        items.filter((r) => r.tool === "log_strength").length ||
+        (receipt.received_fields.includes("workouts") ? 0 : null),
     };
   }
-  if (tool === "get_day")
-    return { ...summary(rows, end), ...info, metrics: daily(end) };
+  if (tool === "get_day") {
+    const metrics = daily(end);
+    return {
+      ...summary(rows, end),
+      ...info,
+      metrics,
+      workouts_completed: metrics.workouts_completed,
+    };
+  }
   const week = Array.from({ length: 7 }, (_, i) => daily(shift(end, i - 6)));
   const averages = {},
     sample_days = {};
@@ -122,7 +153,11 @@ export function report(rows, tool, p, meta) {
     to: end,
     averages,
     sample_days,
-    workouts_completed: week.reduce((n, d) => n + d.workouts_completed, 0),
+    workout_days_reported: week.filter((d) => d.workouts_completed !== null)
+      .length,
+    workouts_completed: week.some((d) => d.workouts_completed !== null)
+      ? week.reduce((n, d) => n + (d.workouts_completed ?? 0), 0)
+      : null,
   };
   if (tool === "get_coach_brief")
     return [
@@ -178,20 +213,27 @@ const session = {
     .optional(),
 };
 export const chat = {
+  log_meal: { ...schema.log_meal, ...when },
   log_weight: {
     ...when,
     weight: z.number().positive(),
     unit: unit.default("kg"),
   },
-  log_workout: { ...session, sport: workout.sport },
+  log_workout: {
+    ...session,
+    sport: workout.sport,
+    average_hr: workout.average_hr,
+  },
   log_strength_session: session,
   set_goals: { ...schema.set_day_targets, date: day.optional() },
 };
 export const chatDescriptions = {
+  log_meal:
+    "Save one meal with name, kcal and protein, carbs and fat in grams. Use only user-provided or approved estimates.",
   log_weight:
     "Record a weigh-in in kg or lb. Use local date/time or timestamp with offset. Supply timezone if unknown.",
   log_workout:
-    "Save a completed workout with duration in minutes and optional exercise sets. Specify kg or lb.",
+    "Save a completed workout with sport, minutes, optional average_hr in bpm and optional exercise sets. Specify kg or lb.",
   log_strength_session:
     "Log a lift session with minutes and exercises. Each set group has count, reps, weight and optional unit. Use zero for bodyweight.",
   set_goals:
@@ -214,6 +256,7 @@ export function chatEntry(tool, input, meta) {
     timestamp ? new Date(timestamp) : new Date(),
   );
   const local = { date: date ?? now.date, time: time ?? now.time };
+  if (tool === "log_meal") return [tool, { ...local, ...rest }];
   if (tool === "log_weight")
     return [tool, { ...local, weight: kg(weight, unit) }];
   return [
