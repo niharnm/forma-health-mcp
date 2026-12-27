@@ -30,6 +30,8 @@ const server = createServer(async (req, res) => {
   if (response.headers.has("location")) {
     const target = new URL(response.headers.get("location"));
     assert.equal(response.status, 303);
+    if (target.origin === origin && target.pathname === "/signin-with-chatgpt")
+      return res.writeHead(303, { Location: target.href }).end();
     assert.equal(target.origin + target.pathname, callback);
     return res
       .writeHead(303, { Location: "/mock-callback" + target.search })
@@ -54,7 +56,11 @@ const registration = await post(
 const { client_id } = await registration.json();
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 try {
-  for (const signedIn of [false, true]) {
+  for (const [signedIn, cancel] of [
+    [false, false],
+    [true, false],
+    [true, true],
+  ]) {
     const page = await browser.newPage({
       viewport: { width: 390, height: 844 },
       isMobile: true,
@@ -78,8 +84,22 @@ try {
           resource: origin + "/api/mcp",
         }),
     );
-    if (!signedIn) await page.getByText("Sign in with ChatGPT").click();
-    assert.equal(await page.getByRole("button").count(), 1);
+    await page.getByText("Allow read and logging").waitFor();
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    if (cancel) {
+      await page.getByRole("button", { name: "Cancel" }).click();
+      await page.waitForURL("**/mock-callback?**");
+      const denied = new URL(page.url()).searchParams;
+      assert.equal(denied.get("error"), "access_denied");
+      assert.equal(denied.get("state"), state);
+      assert.equal(denied.has("code"), false);
+      await page.close();
+      continue;
+    }
     await page.getByText("Allow read and logging").click();
     await page.getByText("Connected").waitFor();
     assert.equal(formOrigin, origin);

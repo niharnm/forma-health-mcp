@@ -301,10 +301,9 @@ test("Grok Bot resumes the original connector after hosted account sign-in", asy
       code_challenge: await hash(verifier),
     });
   const login = await send(authorize);
-  const link = new URL(
-    (await login.text()).match(/href="([^"]*signin-with-chatgpt[^"]*)"/)[1],
-    origin,
-  );
+  assert.equal(login.status, 303);
+  const link = new URL(login.headers.get("location"));
+  assert.equal(link.pathname, "/signin-with-chatgpt");
   assert.equal(link.origin, origin);
   const resume = link.searchParams.get("return_to");
   assert.match(resume, /^\/connect\/resume\/[a-f0-9]{64}$/);

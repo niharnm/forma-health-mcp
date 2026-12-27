@@ -67,12 +67,17 @@ async function consentPage(db, owner, request) {
   const id = secret();
   await save(db, "request:" + id, { ...request, owner }, 300000);
   return html(
-    `<h1>Connect your coach?</h1>
-    <p>Continue only if you started this connection and recognize <b>${esc(request.host)}</b>.</p>
-    <p>Your assistant can read active workouts, meals, measurements and targets, including names. It can prepare check-ins for your review, log meals, weigh-ins and workouts and change goals and timezone.</p>
-    <p>Notes, memories and edit history stay private. Revoke access in Connections at any time. Your provider may keep data already shared.</p>
-    <form method="post" action="/consent"><input name="id" type="hidden" value="${id}"><button name="logging" value="yes">Allow read and logging</button><a href="/">Cancel</a></form>
-    <small>After approval, you’ll return to your assistant to finish connecting.</small>`,
+    `<style>
+*{box-sizing:border-box}main{margin:clamp(8px,5vh,65px) auto;padding:22px;max-width:470px}body{background:linear-gradient(170deg,#eaf2eb,transparent 38vh),#fafbf8}h1{margin:28px 0 12px;font-size:clamp(30px,8vw,38px)}p{font-size:15px;margin:10px 0 16px}.host{display:inline-flex;align-items:center;gap:8px;color:#225b40;background:#e3f1e7;padding:7px 12px;border-radius:18px;max-width:100%;font-size:14px}.host:before{content:'↗';font-size:17px}section{border:1px solid #dde4dc;background:white;border-radius:20px;padding:0 16px}section p{margin:0;padding:13px 0;line-height:1.45}section p+p{border-top:1px solid #eee}section b{display:block;color:#232a25}form{display:flex;gap:8px;align-items:center;margin:20px 0 12px;flex-wrap:wrap}button{margin:0;flex:1 0 auto;min-height:50px}button[value=no]{background:transparent;color:#395645;flex:0 0 auto;padding-inline:10px}small{margin:12px 0 0;font-size:13px}button:active{transform:scale(.98)}
+</style>
+    <h1>Connect your coach?</h1>
+    <div class="host"><b>${esc(request.host)}</b></div>
+    <p>Approve only if you started this request and recognize the callback domain above.</p>
+    <section><p><b>Read your log</b>Active workouts, meals, measurements and goals, including names.</p>
+    <p><b>Log from chat</b>Add meals, weight and workouts, draft check-ins and update goals and timezone.</p></section>
+    <small>Notes, memories and edit history stay private. Revoke in Connections anytime. Your provider may retain shared data.</small>
+    <form method="post" action="/consent"><input name="id" type="hidden" value="${id}"><button name="logging" value="yes">Allow read and logging</button><button name="cancel" value="no">Cancel</button></form>
+    <small>You’ll return to your assistant. Apple Health uploads need separate setup.</small>`,
   );
 }
 export async function oauth(req, db, owner) {
@@ -226,7 +231,12 @@ export async function oauth(req, db, owner) {
     if (owner) return consentPage(db, owner, request);
     const ticket = secret();
     await save(db, "login:" + ticket, request, 600000);
-    return signInPage(ticket);
+    return Response.redirect(
+      origin +
+        "/signin-with-chatgpt?return_to=" +
+        encodeURIComponent("/connect/resume/" + ticket),
+      303,
+    );
   }
   if (req.method === "GET" && path.startsWith("/connect/resume/")) {
     const ticket = path.slice("/connect/resume/".length);
@@ -243,6 +253,12 @@ export async function oauth(req, db, owner) {
     const p = await read(db, "request:" + form.get("id"), true);
     if (!p) return expired();
     if (p.owner !== owner) return fail();
+    if (form.get("cancel") === "no") {
+      const target = new URL(p.callback);
+      target.searchParams.set("error", "access_denied");
+      if (p.state) target.searchParams.set("state", p.state);
+      return Response.redirect(target.href, 303);
+    }
     p.logging = form.get("logging") === "yes";
     const code = secret(),
       target = new URL(p.callback);
