@@ -69,7 +69,7 @@ async function consentPage(db, owner, request) {
   return html(
     `<h1>Connect your coach?</h1>
     <p>Continue only if you started this connection and recognize <b>${esc(request.host)}</b>.</p>
-    <p>Your assistant can read active workouts, meals, measurements and targets, including names. It can log meals, weigh-ins and workouts and change goals and timezone.</p>
+    <p>Your assistant can read active workouts, meals, measurements and targets, including names. It can prepare check-ins for your review, log meals, weigh-ins and workouts and change goals and timezone.</p>
     <p>Notes, memories and edit history stay private. Revoke access in Connections at any time. Your provider may keep data already shared.</p>
     <form method="post" action="/consent"><input name="id" type="hidden" value="${id}"><button name="logging" value="yes">Allow read and logging</button><a href="/">Cancel</a></form>
     <small>After approval, you’ll return to your assistant to finish connecting.</small>`,

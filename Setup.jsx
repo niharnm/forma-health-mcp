@@ -1,3 +1,4 @@
+import { BrowserChoices } from "./BrowserHealth.jsx";
 import topics from "./health-types.json";
 import React, { useEffect, useRef, useState } from "react";
 import {
@@ -386,6 +387,7 @@ export default function Setup({ api, open, agents, today, refresh, sync }) {
         </div>
         {!key && !verified && (
           <>
+            <BrowserChoices open={open} />
             <p>
               Choose what your Shortcut shares with Forma and your AI. Each run
               refreshes today and the prior two days.

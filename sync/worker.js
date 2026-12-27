@@ -323,7 +323,7 @@ async function save(db, owner, tool, args, grant) {
         days.some((d) => Object.keys(d).length < 2)
       )
         return bad("Choose at least one reading per date.");
-      let imported = 0;
+      const savedDates = [];
       const existing = dashboard([...history], days[0].date).rows;
       for (const values of days) {
         if (!check) {
@@ -338,12 +338,10 @@ async function save(db, owner, tool, args, grant) {
           id: "browser",
           name: check ? "Check-in" : "Health export",
         });
-        if (!entry.duplicate) imported++;
+        if (!entry.duplicate) savedDates.push(values.date);
       }
-      const date = days
-        .map((d) => d.date)
-        .sort()
-        .at(-1);
+      const imported = savedDates.length;
+      const date = savedDates.sort().at(-1) ?? days.at(-1).date;
       if (imported)
         meta.last_browser_update = {
           saved_at: new Date().toISOString(),

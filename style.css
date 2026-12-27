@@ -1173,3 +1173,95 @@ p {
   margin-left: auto;
   color: #66756c;
 }
+
+.browser-choices {
+  display: grid;
+  gap: 9px;
+  margin-top: 18px;
+}
+.browser-choices > small {
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #666d66;
+  margin-top: 8px;
+}
+.browser-choices button {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 12px;
+  padding: 14px;
+  background: #f4f7f4;
+  border-radius: 14px;
+  font-weight: 650;
+}
+.browser-choices button:hover {
+  background: #e6f2e9;
+}
+.browser-choices svg {
+  color: #247654;
+  width: 21px;
+  flex: none;
+}
+.browser-choices button small {
+  display: block;
+  color: #616e63;
+  font-weight: 400;
+  margin-top: 3px;
+}
+.browser-choices button svg:last-child {
+  margin-left: auto;
+  width: 16px;
+}
+.browser-health {
+  margin-top: 15px;
+}
+.browser-health p {
+  font-size: 15px;
+}
+.browser-health .fields {
+  margin: 14px 0;
+}
+.browser-health .primary {
+  cursor: pointer;
+  display: flex;
+  justify-content: center;
+  gap: 9px;
+  align-items: center;
+  color: white;
+}
+.browser-health input[hidden] {
+  display: none;
+}
+.browser-health progress {
+  width: 100%;
+  accent-color: #217653;
+}
+.browser-preview > div {
+  padding: 10px 0;
+  border-bottom: 1px solid #e3e8e4;
+}
+.browser-preview label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+  cursor: pointer;
+}
+.browser-preview input {
+  width: 19px;
+  height: 19px;
+  margin: 0;
+  accent-color: #217653;
+}
+.browser-preview button {
+  color: #217653;
+  font-weight: 600;
+}
+.browser-preview details {
+  margin: 5px 0 0 29px;
+  color: #606c65;
+  font-size: 14px;
+}

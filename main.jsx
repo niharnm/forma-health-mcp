@@ -1,3 +1,4 @@
+import { BrowserHealth } from "./BrowserHealth.jsx";
 import { localClock } from "./clock.js";
 import Setup from "./Setup.jsx";
 import { brief } from "./brief.js";
@@ -226,9 +227,13 @@ function App() {
     [tab, page] = useState("Overview"),
     [data, set] = useState(),
     [modal, show] = useState(
-      hosted && location.pathname === "/setup"
-        ? { kind: "Apple Health setup" }
-        : undefined,
+      hosted && location.pathname.startsWith("/check-in")
+        ? { kind: "Quick check-in" }
+        : hosted && location.pathname === "/import-health"
+          ? { kind: "Import Apple Health" }
+          : hosted && location.pathname === "/setup"
+            ? { kind: "Apple Health setup" }
+            : undefined,
     ),
     [error, fail] = useState(""),
     [busy, lock] = useState(false),
@@ -236,6 +241,12 @@ function App() {
     [version, reload] = useState(0);
   const open = (kind, props = {}) => {
     fail("");
+    if (
+      !kind &&
+      hosted &&
+      /^\/(check-in|import-health)/.test(location.pathname)
+    )
+      window.history.replaceState(null, "", "/");
     show(kind ? { kind, ...props } : null);
   };
   useEffect(() => {
@@ -764,6 +775,21 @@ function App() {
                 <X size={21} />
               </button>
             </div>
+            {hosted &&
+              ["Quick check-in", "Import Apple Health"].includes(m) && (
+                <BrowserHealth
+                  key={m}
+                  mode={m}
+                  api={api}
+                  today={today}
+                  known={rows}
+                  finish={(d) => {
+                    setDate(d);
+                    reload((v) => v + 1);
+                    open(null);
+                  }}
+                />
+              )}
             {m === "Apple Health setup" && (
               <Setup
                 api={api}
