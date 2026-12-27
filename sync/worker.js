@@ -28,7 +28,7 @@ const descriptions = {
   get_coach_brief:
     "Review up to 30 days ending on date, including workout sets, recovery, steps and nutrition. Missing days are unknown.",
   get_day:
-    "Start here. No arguments for today. Use view=summary for a date, week for daily totals plus 7-day averages, full for entries and sync diagnostics. A date alone returns full.",
+    "Today: {}. Use view=summary for a date, week for 7-day averages, full for entries and diagnostics. For repeated summary/week checks, compare=start then pass the returned tag only while the prior answer is in context.",
   get_trends:
     "Get daily metrics and logged nutrition totals for an inclusive range plus seven_day averages ending on to.",
   get_workouts:
@@ -220,6 +220,26 @@ function coachingRows(history) {
     (r) => r && publicTypes.has(r.tool) && active(r),
   );
 }
+// Stateless conditional reads. Compare the visible answer, never an account-wide
+// revision: private edits must not invalidate an assistant’s result.
+async function recheck(brief, grant, compare) {
+  if (!compare) return brief;
+  const tag = (await hash(JSON.stringify([grant.id, brief]))).slice(0, 16);
+  if (compare !== tag) return { ...brief, tag };
+  return {
+    unchanged: true,
+    date: brief.date,
+    last_synced_at: brief.last_synced_at,
+    checked_at: new Date().toISOString(),
+  };
+}
+function compactReply(id, answer) {
+  return json({
+    jsonrpc: "2.0",
+    id,
+    result: { content: [{ type: "text", text: JSON.stringify(answer) }] },
+  });
+}
 async function rpc(req, db, grant) {
   const { method, id, params = {} } = await req.json();
   const info = { name: "forma-sync", version: "1.8.0" },
@@ -306,12 +326,7 @@ async function rpc(req, db, grant) {
           params.arguments ?? {},
           params.name,
         );
-        if (page)
-          return json({
-            jsonrpc: "2.0",
-            id,
-            result: { content: [{ type: "text", text: JSON.stringify(page) }] },
-          });
+        if (page) return compactReply(id, page);
       }
       if (
         params.name === "get_daily_metrics" &&
@@ -319,11 +334,7 @@ async function rpc(req, db, grant) {
           params.arguments?.format !== undefined)
       ) {
         const value = series(rows, data.meta, params.arguments);
-        return json({
-          jsonrpc: "2.0",
-          id,
-          result: { content: [{ type: "text", text: JSON.stringify(value) }] },
-        });
+        return compactReply(id, value);
       }
       if (params.name === "get_day") {
         const brief = snapshot(
@@ -333,13 +344,10 @@ async function rpc(req, db, grant) {
           req.url,
         );
         if (brief)
-          return json({
-            jsonrpc: "2.0",
+          return compactReply(
             id,
-            result: {
-              content: [{ type: "text", text: JSON.stringify(brief) }],
-            },
-          });
+            await recheck(brief, grant, params.arguments?.compare),
+          );
         if (!params.arguments?.date)
           params.arguments = {
             date: localClock(data.meta.timezone ?? "UTC").date,

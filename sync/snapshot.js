@@ -6,6 +6,7 @@ import { localClock } from "../clock.js";
 
 export const dayInput = {
   date: day.optional(),
+  compare: z.string().min(1).max(32).optional(),
   view: z.enum(["summary", "week", "full"]).optional(),
 };
 const core = [
@@ -18,9 +19,11 @@ const core = [
 ];
 // Keep the original dated call stable. An empty call is a compact local-day read.
 export function snapshot(rows, meta, args, url) {
-  const { date, view } = z.strictObject(dayInput).parse(args);
+  const { date, view, compare } = z.strictObject(dayInput).parse(args);
   const end = date ?? localClock(meta.timezone ?? "UTC").date;
-  if (view === "full" || (!view && date)) return null;
+  if (view === "full" && compare)
+    throw Error("Use compare only with compact views");
+  if (view === "full" || (!view && date && !compare)) return null;
   const {
     goals,
     values,

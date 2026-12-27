@@ -1049,3 +1049,44 @@ test("Discovery stays private, role-specific and stable across callers and reche
   assert.equal((await rpc(full.token)).status, 401);
   assert.equal((await list(read)).tools.length, 6);
 });
+test("Conditional reads detect changed answers without exposing private activity or crossing grants", async () => {
+  const { rpc, action, send } = setup();
+  const issue = async (scope) =>
+    (await action("owner", "grant", { name: "agent", scopes: [scope] })).json();
+  const first = await issue("read"),
+    second = await issue("read"),
+    phone = await issue("write_log");
+  const read = async (compare, key = first, view = "week") =>
+    JSON.parse(
+      (
+        await (
+          await rpc(key.token, "tools/call", {
+            name: "get_day",
+            arguments: { date, view, compare },
+          })
+        ).json()
+      ).result.content[0].text,
+    );
+  const initial = await read("start");
+  assert.ok(initial.tag);
+  assert.equal((await read(initial.tag)).unchanged, true);
+  assert.notEqual((await read(initial.tag, second)).tag, initial.tag);
+  assert.notEqual((await read(initial.tag, first, "summary")).tag, initial.tag);
+  assert.equal(
+    (
+      await action("owner", "save_note", {
+        date,
+        time: "11:25",
+        name: "only me",
+      })
+    ).status,
+    200,
+  );
+  assert.equal((await read(initial.tag)).unchanged, true);
+  await send("/ingest", { date, steps: 2200 }, null, phone.token);
+  const changed = await read(initial.tag);
+  assert.notEqual(changed.tag, initial.tag);
+  assert.equal(changed.metrics.steps, 2200);
+  assert.equal((await read(changed.tag)).unchanged, true);
+  assert.equal((await read(undefined)).tag, undefined);
+});
