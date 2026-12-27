@@ -1028,3 +1028,24 @@ test("Field-filtered series retain dates, zero and missing data without unrelate
   ])
     assert.ok((await query(invalid)).isError);
 });
+
+test("Discovery stays private, role-specific and stable across callers and rechecks revocation", async () => {
+  const { action, rpc } = setup();
+  const issue = async (scope) =>
+    (
+      await action("owner", "grant", { name: "client", scopes: [scope] })
+    ).json();
+  const read = await issue("read"),
+    full = await issue("coach_full"),
+    legacy = await issue("coach");
+  const list = async (key) => (await (await rpc(key.token)).json()).result;
+  const all = await list(full);
+  assert.equal(all.cacheScope, "private");
+  assert.equal(all.ttlMs, 300000);
+  assert.equal((await list(read)).tools.length, 6);
+  assert.equal((await list(legacy)).tools.length, 10);
+  assert.deepEqual(await list(full), all);
+  await action("owner", "revoke", { id: full.id });
+  assert.equal((await rpc(full.token)).status, 401);
+  assert.equal((await list(read)).tools.length, 6);
+});
