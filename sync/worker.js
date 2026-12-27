@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { shortcutUpload } from "./shortcut.js";
 import { apply } from "../local.js";
 import { schema, day } from "../records.js";
 import {
@@ -12,9 +13,9 @@ import {
 } from "../health.js";
 import { hash, secret, html, json, oauth } from "./auth.js";
 
-const home = () =>
+const home = (setup = false) =>
   html(
-    `<h1>Connect your fitness log to your AI coach.</h1><p>Sync daily Apple Health readings through an iPhone Shortcut. Choose which assistants can read your training, nutrition and recovery data.</p><a class="cta" href="/signin-with-chatgpt" target="_top">Sign in with ChatGPT</a><details style="margin-top:22px"><summary style="cursor:pointer;font-weight:600">How do I connect Apple Health?</summary><p>Open this page in Safari and sign in. For a Home Screen icon, tap Share → Add to Home Screen. Open Forma Sync and choose <b>Set up Apple Health</b>. The guide helps you create an iPhone Shortcut, check the first upload and schedule daily updates.</p><p>Apple Health permissions are granted to Shortcuts. Adding the icon alone does not grant access.</p></details><p><a href="https://niharnm.github.io/forma-health-mcp/">Use the offline app instead</a></p><small>Forma is an independent open-source project. This optional hosted beta uses your ChatGPT sign-in for identity. Records are stored on the operator’s hosted database, accessible to the operator. No records are imported automatically when you sign in. You can export and delete your log in Settings. <a href="/privacy">Privacy details</a></small>`,
+    `<h1>Connect your fitness log to your AI coach.</h1><p>Sync daily Apple Health readings through an iPhone Shortcut. Choose which assistants can read your training, nutrition and recovery data.</p><a class="cta" href="/signin-with-chatgpt${setup ? "?return_to=%2Fsetup" : ""}" target="_top">Sign in with ChatGPT</a><details style="margin-top:22px"><summary style="cursor:pointer;font-weight:600">How do I connect Apple Health?</summary><p>Open this page in Safari and sign in. For a Home Screen icon, tap Share → Add to Home Screen. Open Forma Sync and choose <b>Set up Apple Health</b>. Download the signed Shortcut, approve the Health readings you want to share and choose a daily schedule.</p><p>Apple Health permissions are granted to Shortcuts. Adding the icon alone does not grant access.</p></details><p><a href="https://niharnm.github.io/forma-health-mcp/">Use the offline app instead</a></p><small>Forma is an independent open-source project. This optional hosted beta uses your ChatGPT sign-in for identity. Records are stored on the operator’s hosted database, accessible to the operator. No records are imported automatically when you sign in. You can export and delete your log in Settings. <a href="/privacy">Privacy details</a></small>`,
   );
 const privacy = () =>
   html(
@@ -81,7 +82,7 @@ const versions = [
 ];
 async function rpc(req, db, grant) {
   const { method, id, params = {} } = await req.json();
-  const info = { name: "forma-sync", version: "1.2.0" },
+  const info = { name: "forma-sync", version: "1.3.0" },
     capabilities = { tools: { listChanged: false } };
   let result;
   if (method === "initialize")
@@ -91,6 +92,8 @@ async function rpc(req, db, grant) {
         : "2025-11-25",
       capabilities,
       serverInfo: info,
+      instructions:
+        "If Apple Health is not connected, offer the apple_health_setup_url from get_daily_metrics to the user on iPhone. Never request keys in chat. MCP sign-in alone cannot read Apple Health.",
     };
   else if (method === "server/discover")
     result = { supportedVersions: versions, capabilities, serverInfo: info };
@@ -160,6 +163,11 @@ async function rpc(req, db, grant) {
     );
     try {
       data.meta.diagnostics = await diagnostics(db, grant.owner, data.meta);
+      if (!data.meta.last_synced_at)
+        data.meta.diagnostics.apple_health_setup_url = new URL(
+          "/setup",
+          req.url,
+        ).href;
       const value = call(rows, data.meta, params);
       result = {
         content: [
@@ -293,14 +301,23 @@ async function route(req, db, assets) {
   const owner = req.headers.get("oai-authenticated-user-id");
   if (path === "/healthz")
     return json({
-      version: "1.2.0",
+      version: "1.3.0",
       ok: (await db.prepare("SELECT 1 FROM fitness LIMIT 0").all()).success,
     });
   if (path === "/privacy") return privacy();
   if (path === "/signout")
     return Response.redirect(url.origin + "/signout-with-chatgpt", 303);
-  if (path === "/" || path === "/index.html") {
-    if (!owner) return home();
+  if (path === "/Sync%20Forma.shortcut" || path === "/Sync-Forma.shortcut") {
+    const file = assets("/Sync Forma.shortcut");
+    const response = new Response(file.body, file);
+    response.headers.set(
+      "Content-Disposition",
+      'attachment; filename="Sync Forma.shortcut"',
+    );
+    return response;
+  }
+  if (path === "/" || path === "/index.html" || path === "/setup") {
+    if (!owner) return home(path === "/setup");
     return assets("/index.html");
   }
   if (
@@ -353,10 +370,33 @@ async function route(req, db, assets) {
     }
     let data;
     try {
-      data = upload(input);
+      data =
+        input?.format === "forma-shortcut-v1"
+          ? shortcutUpload(input)
+          : upload(input);
     } catch {
       return bad(
         "Check JSON fields, local date (yyyy-MM-dd), timezone, numeric readings and workout details. Send one day or up to three unique days.",
+      );
+    }
+    if (input?.format === "forma-shortcut-v1") {
+      if (data.days.every((d) => Object.keys(d).length === 1)) {
+        const probe = await save(db, grant.owner, "probe", {}, grant);
+        if (!probe.ok) return probe;
+        return new Response(
+          "Connected, but no readings found. Unlock iPhone and check Health permissions.",
+          { headers: { "Content-Type": "text/plain" } },
+        );
+      }
+      const saved = await save(db, grant.owner, "import", data, grant);
+      if (!saved.ok) return saved;
+      const receipt = await saved.json();
+      const count = receipt.days.filter((d) => d.received_fields.length).length;
+      return new Response(
+        "Received readings for " +
+          count +
+          " of 3 days. Open Forma to check coverage.",
+        { headers: { "Content-Type": "text/plain" } },
       );
     }
     return save(db, grant.owner, "import", data, grant);

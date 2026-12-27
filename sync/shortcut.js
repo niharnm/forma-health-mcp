@@ -1,0 +1,81 @@
+import { upload, zone } from "../health.js";
+
+// The signed Shortcut serializes fields as localized text. Only the resulting
+// daily metrics enter the log. Never store sleep intervals, raw inputs or tokens.
+function number(value) {
+  const raw = String(value ?? "")
+    .trim()
+    .replace(/[\s\u2019']/g, "");
+  if (!/^[0-9]+([.,][0-9]+)*$/.test(raw)) return;
+  const decimal = Math.max(raw.lastIndexOf("."), raw.lastIndexOf(","));
+  if (decimal < 0) return Number(raw);
+  const whole = raw.slice(0, decimal).replace(/[.,]/g, "");
+  return Number(whole + "." + raw.slice(decimal + 1));
+}
+
+function asleepHours(raw) {
+  const intervals = [];
+  for (const line of String(raw ?? "").split(/\r?\n/)) {
+    const [start, end, label] = line.split("|");
+    if (
+      !/^(asleep( \(?(unspecified|core|deep|rem)\)?)?|core|deep|rem)$/i.test(
+        label?.trim(),
+      )
+    )
+      continue;
+    const a = Date.parse(start),
+      b = Date.parse(end);
+    if (b > a && b - a <= 86400000) intervals.push([a, b]);
+  }
+  if (!intervals.length) return;
+  let last = -Infinity,
+    total = 0;
+  for (const [a, b] of intervals.sort((x, y) => x[0] - y[0])) {
+    total += Math.max(0, b - Math.max(last, a));
+    last = Math.max(b, last);
+  }
+  if (total <= 86400000) return Number((total / 3600000).toFixed(3));
+}
+
+export function shortcutUpload(input) {
+  const days = [2, 1, 0].map((i) => {
+    const field = (k) => input["d" + i + "_" + k];
+    const d = { date: field("date") };
+    const steps = number(
+      String(field("steps")).replace(/^(\d{1,3})[.,](\d{3})$/, "$1$2"),
+    );
+    if (steps != null) d.steps = Math.round(steps);
+    const weight = number(field("weight"));
+    const weightUnit = String(field("weight_unit")).trim().toLowerCase();
+    if (weight > 0) {
+      if (["kg", "kilograms", "kilogram"].includes(weightUnit))
+        d.weight = weight;
+      if (["lb", "lbs", "pounds", "pound"].includes(weightUnit))
+        d.weight = Number((weight * 0.45359237).toFixed(4));
+    }
+    const energy = number(field("active_calories"));
+    const unit = String(field("active_calories_unit")).trim().toLowerCase();
+    if (energy != null) {
+      if (["kcal", "cal", "calories", "kilocalories"].includes(unit))
+        d.active_calories = energy;
+      if (unit === "kj")
+        d.active_calories = Number((energy / 4.184).toFixed(2));
+    }
+    for (const key of ["resting_hr", "hrv"]) {
+      const value = number(field(key));
+      if (value > 0) d[key] = value;
+    }
+    const sleep = asleepHours(field("sleep"));
+    if (sleep != null) d.sleep = sleep;
+    return d;
+  });
+  const timezone = zone.safeParse(input.timezone);
+  const batch = upload({
+    days,
+    ...(timezone.success ? { timezone: timezone.data } : {}),
+  });
+  for (let i = 1; i < days.length; i++)
+    if (Date.parse(days[i].date) - Date.parse(days[i - 1].date) !== 86400000)
+      throw Error("Expected consecutive dates");
+  return batch;
+}
