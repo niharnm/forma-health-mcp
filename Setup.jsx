@@ -388,6 +388,14 @@ export default function Setup({ api, open, agents, today, refresh, sync }) {
         {!key && !verified && (
           <>
             <BrowserChoices open={open} />
+            <a
+              className="setup-link"
+              href="/automate"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Already set up? Choose when to sync
+            </a>
             <p>
               Choose what your Shortcut shares with Forma and your AI. Each run
               refreshes today and the prior two days.
@@ -517,6 +525,11 @@ export default function Setup({ api, open, agents, today, refresh, sync }) {
         )}
         <details open={Boolean(verified)}>
           <summary>Schedule automatic updates</summary>
+          <p>
+            <a href="/automate" target="_blank" rel="noreferrer">
+              Sync when opening an app, receiving a text or finishing a workout
+            </a>
+          </p>
           <p>
             Shortcuts → Automation → + → Time of Day → Daily → Run Immediately →
             Sync Forma. Add more times as needed. Health may require unlocking.

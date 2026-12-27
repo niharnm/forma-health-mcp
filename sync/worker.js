@@ -1,3 +1,4 @@
+import { automationGuide } from "./automate.js";
 import topics from "../health-types.json" with { type: "json" };
 import { z } from "zod";
 import { shortcutUpload } from "./shortcut.js";
@@ -515,9 +516,10 @@ async function route(req, db, assets) {
       version: "1.6.0",
       ok: (await db.prepare("SELECT 1 FROM fitness LIMIT 0").all()).success,
     });
+  if (path === "/automate") return automationGuide();
   if (path === "/sync-now")
     return html(
-      `<h1>Refresh Apple Health</h1><p>On your unlocked iPhone, run Sync Forma. Return to your assistant when the upload finishes.</p><a class="cta" href="shortcuts://run-shortcut?name=Sync%20Forma">Sync now</a><p><a href="/setup">Set up Apple Health</a></p>`,
+      `<h1>Refresh Apple Health</h1><p>On your unlocked iPhone, run Sync Forma. Return to your assistant when the upload finishes.</p><a class="cta" href="shortcuts://run-shortcut?name=Sync%20Forma">Sync now</a><p><a href="/setup">Set up Apple Health</a> · <a href="/automate">Choose a trigger</a></p>`,
     );
   if (path === "/privacy") return privacy();
   if (path === "/signout")

@@ -901,3 +901,17 @@ test("Direct chat logging requires a reviewed opt-in per assistant and supports 
   );
   assert.equal((await get(a, { date, hrv: 50 })).saved, false);
 });
+
+test("Automation help is public and collects no contacts or messages", async () => {
+  const { send } = setup();
+  const res = await send("/automate");
+  assert.equal(res.status, 200);
+  const page = await res.text();
+  assert.match(page, /Sender \+ Message Contains/);
+  assert.match(page, /Is Opened/);
+  assert.doesNotMatch(page, /<script|<input|<form/i);
+  assert.match(
+    res.headers.get("Content-Security-Policy"),
+    /default-src 'none'/,
+  );
+});
