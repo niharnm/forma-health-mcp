@@ -10,9 +10,18 @@ The offline app and Sync have separate storage. To copy your log once, open the 
 
 ## Set up automatic Apple Health uploads
 
-On iPhone, open **Forma Sync** in Safari. For an optional icon, choose **Share → Add to Home Screen**, enable **Open as Web App** if shown and tap Add. Open the Sync icon and sign in with the same account. Choose **Set up Apple Health** on the dashboard or **Settings → Apple Health setup** to follow the five-step guide. It creates an upload-only token, offers a copyable Authorization header, and checks for a new upload before you set up automation.
+1. Open [Apple Health setup](https://forma-health-sync.roamingbluff64.chatgpt.site/setup) in iPhone Safari. Sign in with the same account used for the AI connector. Tap **Copy key & download Shortcut**. The signed download is public. The private key is copied separately on your device.
+2. Open **Sync Forma.shortcut** in Downloads. Tap **Set Up Shortcut**, paste the key once and tap **Add Shortcut**. Never share your installed copy or paste your key into chat.
+3. Run Sync Forma while unlocked. Allow only the readings you want and approve the upload to Forma. Return to the setup page and tap **Check first upload**. Compare the results with Health before relying on them.
+4. In **Shortcuts → Automation → + → Time of Day**, choose Daily and Run Immediately. Select Sync Forma. Repeat for a second time if desired. [Apple’s automation guide](https://support.apple.com/guide/shortcuts/add-automations-apdfbdbd7123/ios) explains the device controls. A locked phone can prevent Health reads.
 
-The web app cannot access HealthKit directly. Each person configures one automation on their own iPhone. Begin with steps so you can verify a single daily total before adding more fields.
+Each run requests the last three local dates of steps, active calories, resting heart rate, HRV, weight and sleep. The Shortcut sends daily quantities and sleep interval times and stages to the hosted service. Forma merges overlapping asleep intervals and stores daily totals. Sleep uses a noon-to-noon window and recognizes English stage labels. A watch and phone recording the same activity can inflate raw step or energy sums. Check the totals and filter to one source if needed. Workouts can be logged through your coach or a custom upload. This template does not import individual workouts.
+
+The [open-source builder](../shortcuts/build.py) targets the hosted service only. The public template was signed via Shortcuty without credentials. To rebuild locally on a Mac signed into iCloud, run `python3 shortcuts/build.py /tmp/unsigned.shortcut` then `shortcuts sign --mode anyone --input /tmp/unsigned.shortcut --output "Sync Forma.shortcut"`. The [verification workflow](../.github/workflows/shortcut.yml) checks the archive signature and compares every action and import prompt with the generator. Physical device testing is still needed across iOS versions and locales.
+
+## Optional manual setup
+
+Choose **Use manual setup instead** to build a custom workflow. For self-hosted installations use the [self-hosted guide](apple-health.md).
 
 1. In Sync, open **Connections** using the plug icon. Select **Create Apple Health upload token**. Copy the token now. It can write workouts and daily measurements but cannot read the log. Do not share it, include it in a chat, or share your configured shortcut.
 2. In **Shortcuts**, create a shortcut named Sync Forma. Add **Current Date** and **Format Date** with custom format `yyyy-MM-dd`. Save the result as Day.

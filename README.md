@@ -2,7 +2,7 @@
 
 **Use the AI you already have as your fitness coach.** Send daily readings from Apple Health, log workouts and meals, and let an assistant you choose read your training history across chats.
 
-**[Open Forma Sync](https://forma-health-sync.roamingbluff64.chatgpt.site/)** · [Connect Apple Health and your AI](docs/sync.md) · [Use offline](https://niharnm.github.io/forma-health-mcp/) · [Install on iPhone](docs/iphone.md)
+**[Open Forma Sync](https://forma-health-sync.roamingbluff64.chatgpt.site/)** · [Get the iPhone Shortcut](https://forma-health-sync.roamingbluff64.chatgpt.site/setup) · [Connect your AI](docs/sync.md) · [Use offline](https://niharnm.github.io/forma-health-mcp/) · [Install on iPhone](docs/iphone.md)
 
 | Edition | Best for | Where records live |
 | --- | --- | --- |
@@ -24,7 +24,7 @@ Forma stores the records. Your assistant handles coaching. There is no model sub
 
 | Client | How to connect |
 | --- | --- |
-| ChatGPT and Claude | Add the HTTPS MCP URL (`/api/mcp` on Sync, `/mcp` on self-hosted) as a custom connector using OAuth, where supported. Review the domain before approving read access. |
+| ChatGPT and Claude | Add the HTTPS MCP URL (`/api/mcp` on Sync, `/mcp` on self-hosted) as a custom connector using OAuth, where supported. Review the domain before approving the requested permissions. |
 | Grok Bot, Grok and other agents | Use a remote MCP tool with OAuth or a Bearer header where your client supports it. See the [client guide](docs/connect.md) for xAI API setup. |
 | Any chat app | Select **Coach brief**, review seven days of data and paste it into a conversation. |
 | Apple Health | Run an iPhone Shortcut that sends selected daily totals to `/ingest`. No Apple ID or full Health export needed. |
