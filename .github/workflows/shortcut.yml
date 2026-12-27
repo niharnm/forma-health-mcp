@@ -2,9 +2,9 @@ name: Verify signed iPhone Shortcut
 on:
   workflow_dispatch:
   push:
-    paths: ['shortcuts/**', 'public/*.shortcut', .github/workflows/shortcut.yml]
+    paths: ['health-types.json', 'shortcuts/**', 'public/*.shortcut', .github/workflows/shortcut.yml]
   pull_request:
-    paths: ['shortcuts/**', 'public/*.shortcut', .github/workflows/shortcut.yml]
+    paths: ['health-types.json', 'shortcuts/**', 'public/*.shortcut', .github/workflows/shortcut.yml]
 permissions:
   contents: read
 jobs:

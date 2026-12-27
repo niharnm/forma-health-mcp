@@ -1,9 +1,12 @@
 """Build a public iPhone Shortcut. Sign with Apple's shortcuts CLI before distributing."""
+import json
+from pathlib import Path
 import plistlib
 import sys
 import uuid
 
 URL = "https://forma-health-sync.roamingbluff64.chatgpt.site/ingest"
+types = json.loads((Path(__file__).resolve().parents[1] / "health-types.json").read_text())
 actions = []
 
 
@@ -67,7 +70,7 @@ def find(label, start, end):
         "WFActionParameterFilterPrefix": 1, "WFContentPredicateBoundedDate": False,
         "WFActionParameterFilterTemplates": rows})
     opts = {}
-    if label == "Weight":
+    if any(spec[1] == label and spec[2] == "Latest" for spec in types.values()):
         opts.update(WFContentItemSortProperty="Start Date", WFContentItemSortOrder="Latest First",
                     WFContentItemLimitEnabled=True, WFContentItemLimitNumber=1)
     return action("filter.health.quantity", "Health Samples", WFContentItemFilter=predicate, **opts)
@@ -114,29 +117,46 @@ action("comment", WFCommentActionText=(
     "Keep the private upload key above secret. Never share your installed copy. "
     "This sends three local dates of selected Health totals and sleep intervals to Forma Sync. "
     "Choose the metrics you allow in Health. Run once unlocked before scheduling."))
+# Fetch only the owner's sharing choices. On failure, no topic matches.
+selection = action("downloadurl", "Contents of URL", WFURL=URL, WFHTTPMethod="POST",
+                   WFHTTPBodyType="JSON", WFJSONValues=dictionary({"format": text("forma-choices-v2")}),
+                   WFHTTPHeaders=dictionary({"Authorization": text("Bearer ", key)}))
+choices = action("gettext", "Text", WFTextActionText=text(selection))
 today = adjust(ref(Type="CurrentDate"), "Get Start of Day")
-body = {"format": text("forma-shortcut-v1"), "timezone": text(formatted(today, "VV"))}
-metrics = [("steps", "Steps", "Sum"), ("active_calories", "Active Calories", "Sum"),
-           ("resting_hr", "Resting Heart Rate", "Average"),
-           ("hrv", "Heart Rate Variability", "Average"), ("weight", "Weight", None)]
+body = {"format": text("forma-shortcut-v2"), "timezone": text(formatted(today, "VV"))}
+dates = []
 for offset in (2, 1, 0):
-    prefix = "d%d_" % offset
     start = adjust(today, "Subtract", offset) if offset else today
     end = adjust(adjust(start, "Add", 1), "Subtract", 1, "sec")
-    body[prefix + "date"] = text(formatted(start, "yyyy-MM-dd"))
-    for name, label, operation in metrics:
-        samples = find(label, start, end)
-        value = when_present(samples, lambda: aggregate(samples, operation) if operation
-                             else detail(samples, "Value"))
-        body[prefix + name] = text(value)
-        if name in ("weight", "active_calories"):
-            def get_unit():
-                first = action("getitemfromlist", "Item from List", WFInput=samples,
-                               WFItemSpecifier="First Item")
-                detail(first, "Unit")
-            body[prefix + name + "_unit"] = text(when_present(samples, get_unit))
-    night = find("Sleep", adjust(start, "Subtract", 12, "hr"), adjust(start, "Add", 12, "hr"))
-    body[prefix + "sleep"] = text(when_present(night, lambda: sleep_rows(night)))
+    body["d%d_date" % offset] = text(formatted(start, "yyyy-MM-dd"))
+    dates.append((start, end))
+
+
+def quantity(samples, operation):
+    value = (detail(samples, "Value") if operation == "Latest"
+             else aggregate(samples, operation))
+    first = action("getitemfromlist", "Item from List", WFInput=samples,
+                   WFItemSpecifier="First Item")
+    unit = detail(first, "Unit")
+    action("gettext", "Text", WFTextActionText=text(value, "~", unit))
+
+
+for name, (_, label, operation, _) in types.items():
+    group = uid("choice")
+    flow("conditional", group, 0, WFCondition=99, WFConditionalActionString="|" + name + "|",
+         WFInput={"Type": "Variable", "Variable": choices})
+    values = []
+    for start, end in dates:
+        if label == "Sleep":
+            samples = find(label, adjust(start, "Subtract", 12, "hr"), adjust(start, "Add", 12, "hr"))
+            values.append(when_present(samples, lambda: sleep_rows(samples)))
+        else:
+            samples = find(label, start, end)
+            values.append(when_present(samples, lambda: quantity(samples, operation)))
+    action("gettext", "Text", WFTextActionText=text(values[0], ";;", values[1], ";;", values[2]))
+    flow("conditional", group, 1)
+    action("gettext", "Text", WFTextActionText="off")
+    body[name] = text(flow("conditional", group, 2, "If Result"))
 
 result = action("downloadurl", "Contents of URL", WFURL=URL, WFHTTPMethod="POST",
                 WFHTTPBodyType="JSON", WFJSONValues=dictionary(body),
@@ -156,6 +176,6 @@ workflow = {
 data = plistlib.dumps(workflow, fmt=plistlib.FMT_BINARY)
 assert plistlib.loads(data) == workflow
 assert len({a["WFWorkflowActionParameters"]["UUID"] for a in actions}) == len(actions)
-assert len(body) == 29
+assert len(body) == 5 + len(types)
 with open(sys.argv[1], "wb") as output:
     output.write(data)
