@@ -163,7 +163,7 @@ test("Delegated consent is account-bound and uses single-use codes and rotating 
   assert.equal(next.scope, "read coach");
   assert.equal(
     (await (await rpc(next.access_token)).json()).result.tools.length,
-    13,
+    14,
   );
   assert.equal((await refresh()).status, 400);
   assert.equal((await rpc(t.access_token)).status, 401);
@@ -839,4 +839,65 @@ test("A coach can prepare numbers but only the owner can review and save them", 
     ).status,
     400,
   );
+});
+
+test("Direct chat logging requires a reviewed opt-in per assistant and supports withdrawal", async () => {
+  const { action, rpc, send } = setup();
+  const grant = async (scope) =>
+    (
+      await action("owner", "grant", { name: "Assistant", scopes: [scope] })
+    ).json();
+  const a = await grant("coach_full"),
+    b = await grant("coach_full");
+  const call = async (key, args, name = "log_check_in") =>
+    (
+      await (
+        await rpc(key.token, "tools/call", { name, arguments: args })
+      ).json()
+    ).result;
+  const get = async (...args) =>
+    JSON.parse((await call(...args)).content[0].text);
+  const values = { date, steps: 875 };
+  for (const scope of ["coach", "read"])
+    assert.ok((await call(await grant(scope), values)).isError);
+  const first = await get(a, values);
+  assert.equal(first.saved, false);
+  const ticket = first.review_url.split("/").at(-1);
+  assert.equal(
+    (
+      await action("owner", "save_check_in", {
+        ticket,
+        values,
+        allowDirect: true,
+      })
+    ).status,
+    200,
+  );
+  assert.equal((await get(a, { date, sleep: 7 })).saved, true);
+  assert.equal((await get(a, { date, sleep: 7 })).duplicate, true);
+  assert.ok((await call(a, { date, sleep: 48 })).isError);
+  const day = await get(a, { date }, "get_day");
+  assert.equal(day.last_synced_at, null);
+  assert.equal(day.metrics.sleep, 7);
+  assert.equal(day.metrics.steps, 875);
+  assert.equal(day.last_chat_update.date, date);
+  assert.equal((await get(b, values)).saved, false);
+  const phone = await grant("write_log");
+  assert.equal(
+    (
+      await send(
+        "/ingest",
+        { days: [{ date, steps: 3900 }] },
+        null,
+        phone.token,
+      )
+    ).status,
+    200,
+  );
+  assert.ok((await call(a, values)).isError);
+  assert.equal(
+    (await action("owner", "disable_direct", { id: a.id })).status,
+    200,
+  );
+  assert.equal((await get(a, { date, hrv: 50 })).saved, false);
 });

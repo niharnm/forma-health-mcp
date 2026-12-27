@@ -38,6 +38,8 @@ export function BrowserHealth({ mode, api, today, finish, known }) {
     mode === "Quick check-in"
       ? location.pathname.match(/^\/check-in\/([a-f0-9]{64})$/)?.[1]
       : undefined;
+  const [assistant, identify] = useState(null);
+  const [direct, allow] = useState(false);
   const [form, set] = useState(null),
     [error, fail] = useState(""),
     [busy, lock] = useState(false),
@@ -47,7 +49,10 @@ export function BrowserHealth({ mode, api, today, finish, known }) {
     let live = true;
     api("get_check_in", { ticket })
       .then((r) => {
-        if (live) set(r.values);
+        if (live) {
+          set(r.values);
+          identify(r.assistant);
+        }
       })
       .catch((e) => {
         if (live) fail(e.message);
@@ -103,7 +108,7 @@ export function BrowserHealth({ mode, api, today, finish, known }) {
               );
               if (Object.keys(values).length < 2)
                 return fail("Enter at least one reading.");
-              save("save_check_in", { values, ticket });
+              save("save_check_in", { values, ticket, allowDirect: direct });
             }}
           >
             <p>
@@ -141,6 +146,17 @@ export function BrowserHealth({ mode, api, today, finish, known }) {
               Filled fields update that day’s readings. Blank fields stay
               unchanged. Your connected assistants can read saved values.
             </p>
+            {ticket && assistant && (
+              <label className="direct-chat">
+                <input
+                  type="checkbox"
+                  checked={direct}
+                  onChange={(e) => allow(e.target.checked)}
+                />
+                Allow {assistant} to save future check-ins for all six readings
+                without browser review. Turn off in Connections.
+              </label>
+            )}
             <button className="primary" disabled={busy}>
               Save check-in
             </button>

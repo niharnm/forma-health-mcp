@@ -300,7 +300,8 @@ function App() {
       if (res.code) open("Pairing code", res);
       else if (res.token) open("Access token", res);
       else if (res.duplicate) open("Already logged");
-      else if (tool === "revoke") open("Connections");
+      else if (tool === "revoke" || tool === "disable_direct")
+        open("Connections");
       else open(null);
     } catch (e) {
       fail(e.message);
@@ -1464,6 +1465,15 @@ function App() {
                       <small>
                         {a.owner ? "Full browser access" : a.scopes}
                       </small>
+                      {hosted && a.direct && (
+                        <button
+                          disabled={busy}
+                          className="setup-link"
+                          onClick={() => act("disable_direct", { id: a.id })}
+                        >
+                          Turn off direct check-ins
+                        </button>
+                      )}
                       {a.last_sync && (
                         <small>
                           Last import {new Date(a.last_sync).toLocaleString()} ·

@@ -60,13 +60,11 @@ try {
     await page.goto(origin + "/import-health");
     const modal = page.locator(".browser-health");
     await modal.locator("input[type=date]").fill(date);
-    await modal
-      .locator("input[type=file]")
-      .setInputFiles({
-        name: "export.zip",
-        mimeType: "application/zip",
-        buffer,
-      });
+    await modal.locator("input[type=file]").setInputFiles({
+      name: "export.zip",
+      mimeType: "application/zip",
+      buffer,
+    });
     await modal
       .locator("label")
       .filter({ hasText: /Steps/i })
@@ -108,11 +106,15 @@ try {
     await page.goto(draft.review_url);
     assert.equal(await modal.locator("[name=steps]").inputValue(), "1357");
     await modal.locator("[name=hrv]").fill("");
+    const consent = modal.locator(".direct-chat input");
+    assert.equal(await consent.isChecked(), false);
+    await consent.check();
     await modal.getByText("Save check-in").click();
     await modal.getByText("Saved to Forma").waitFor();
     const day = await call("get_day", { date });
     assert.equal(day.metrics.steps, 1357);
     assert.equal(day.metrics.hrv, null);
+    assert.equal((await call("log_check_in", { date, hrv: 38 })).saved, true);
     assert.equal(day.last_synced_at, null);
     console.log("Reviewed ZIP and draft passed");
   } catch (err) {

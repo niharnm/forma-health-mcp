@@ -20,7 +20,7 @@ const home = (path) =>
   );
 const privacy = () =>
   html(
-    `<h1>Your data in Forma</h1><p>This community beta is run by the <a href="https://github.com/niharnm/forma-health-mcp">Forma repository owner</a>. Hosting uses ChatGPT Sites and Cloudflare D1. The service associates records with a site-specific identifier. No email address is saved in the fitness database. Browser imports parse the export locally. Only approved daily totals are submitted. Coach check-in drafts are stored temporarily for review, expire after ten minutes and are purged on save, replacement or subsequent cleanup.</p><p>Only upload data you are comfortable sharing with the operator and hosting providers. Health records are not end-to-end encrypted. Do not upload medical records. Use the offline edition to keep logs on your device.</p><p>AI access is opt-in. Read access includes active fitness logs and targets. Notes, memories, planned sessions and change history are excluded. Optional coach access also allows logging meals, workouts and weight and editing goals and timezone. Authorized phone apps can upload selected metrics and workouts. The signed Shortcut retrieves the topics you selected and sends daily readings and, if selected, sleep intervals. Only daily sleep totals are stored. Changing the selection affects future Shortcut runs. It does not delete earlier records. Revoke access in Connections. Your AI provider may retain previous results.</p><p>Records and their edit history persist until cleared. Settings → Start fresh deletes the active hosted log, history and tokens. Provider backups may persist. Free capacity is limited. Export records regularly.</p><p><a href="/">Return to Forma</a></p>`,
+    `<h1>Your data in Forma</h1><p>This community beta is run by the <a href="https://github.com/niharnm/forma-health-mcp">Forma repository owner</a>. Hosting uses ChatGPT Sites and Cloudflare D1. The service associates records with a site-specific identifier. No email address is saved in the fitness database. Browser imports parse the export locally. Only approved daily totals are submitted. Coach check-in drafts are stored temporarily for review, expire after ten minutes and are purged on save, replacement or subsequent cleanup.</p><p>Only upload data you are comfortable sharing with the operator and hosting providers. Health records are not end-to-end encrypted. Do not upload medical records. Use the offline edition to keep logs on your device.</p><p>AI access is opt-in. Read access includes active fitness logs and targets. Notes, memories, planned sessions and change history are excluded. Approving direct check-ins lets that connection update six daily measurements without further browser review. Disable this in Connections. Optional coach access also allows logging meals, workouts and weight and editing goals and timezone. Authorized phone apps can upload selected metrics and workouts. The signed Shortcut retrieves the topics you selected and sends daily readings and, if selected, sleep intervals. Only daily sleep totals are stored. Changing the selection affects future Shortcut runs. It does not delete earlier records. Revoke access in Connections. Your AI provider may retain previous results.</p><p>Records and their edit history persist until cleared. Settings → Start fresh deletes the active hosted log, history and tokens. Provider backups may persist. Free capacity is limited. Export records regularly.</p><p><a href="/">Return to Forma</a></p>`,
   );
 const bad = (message, status = 400) => json({ error: message }, status);
 const descriptions = {
@@ -58,6 +58,7 @@ const coachTools = {
   ...chat,
   set_timezone: preferences,
   prepare_check_in: draftFields,
+  log_check_in: draftFields,
 };
 const draftKey = (owner) => hash("daily-draft:" + owner);
 async function prepare(db, grant, args, url) {
@@ -66,18 +67,16 @@ async function prepare(db, grant, args, url) {
   const ticket = secret();
   await db.batch([
     db.prepare("DELETE FROM pending WHERE expires<?").bind(Date.now()),
-    db
-      .prepare("INSERT OR REPLACE INTO pending VALUES (?,?,?)")
-      .bind(
-        await draftKey(grant.owner),
-        JSON.stringify({
-          owner: grant.owner,
-          grant: grant.id,
-          ticket,
-          readings,
-        }),
-        Date.now() + 600000,
-      ),
+    db.prepare("INSERT OR REPLACE INTO pending VALUES (?,?,?)").bind(
+      await draftKey(grant.owner),
+      JSON.stringify({
+        owner: grant.owner,
+        grant: grant.id,
+        ticket,
+        readings,
+      }),
+      Date.now() + 600000,
+    ),
   ]);
   return json({
     saved: false,
@@ -104,10 +103,12 @@ async function draft(db, owner, ticket) {
       .first())
   )
     return;
-  return d.readings;
+  return d;
 }
 const coachLabels = {
   ...chatDescriptions,
+  log_check_in:
+    "Only when asked to save a dated check-in from chat or a user-shared screenshot. Use exact daily readings, confirm uncertain dates or units, omit unknowns. No images. Requires one-time approval for this assistant. If saved is false, show review_url and wait for the user. Never claim a phone sync.",
   prepare_check_in:
     "Only on user request, prepare a temporary review link from numbers or a cropped screenshot shared by the user. Confirm date and units first. Use daily totals, kg, sleep hours, bpm and HRV ms. Omit unknowns. Never send images. The user must save in Safari.",
   set_timezone:
@@ -118,7 +119,12 @@ function canWrite(scope, name) {
   return (
     scope === "coach_full" ||
     (scope === "coach" &&
-      !["log_meal", "prepare_check_in", "set_timezone"].includes(name))
+      ![
+        "log_meal",
+        "log_check_in",
+        "prepare_check_in",
+        "set_timezone",
+      ].includes(name))
   );
 }
 async function logCode(owner) {
@@ -147,12 +153,12 @@ const versions = [
   "2024-11-05",
 ];
 const setupHint =
-  "For no install, offer check_in_url for quick numbers or apple_health_import_url for a browser import. If prepare_check_in is available, offer to prepare a review link from numbers the user chooses to share. Never ask for an export in chat. For scheduled updates, open apple_health_setup_url in iPhone Safari, select topics, open Sync Forma from Downloads, paste the key, grant Health access and schedule it in Shortcuts.";
+  "For no install, offer check_in_url for quick numbers or apple_health_import_url for a browser import. For explicit requests to save from chat use log_check_in if available. Always share its review link when saved is false. Offer automation_url for iPhone app-open or Messages triggers. If prepare_check_in is available, offer to prepare a review link from numbers the user chooses to share. Never ask for an export in chat. For scheduled updates, open apple_health_setup_url in iPhone Safari, select topics, open Sync Forma from Downloads, paste the key, grant Health access and schedule it in Shortcuts.";
 const freshHint =
   "For each health question call the relevant Forma tool again. State the last upload time. Check the requested date and received_fields before using a value. Never imply live device access. Use last_browser_update for manual snapshots. Offer sync_now_url only for installed Shortcuts and recheck after the run.";
 async function rpc(req, db, grant) {
   const { method, id, params = {} } = await req.json();
-  const info = { name: "forma-sync", version: "1.5.0" },
+  const info = { name: "forma-sync", version: "1.6.0" },
     capabilities = { tools: { listChanged: false } };
   let result;
   if (method === "initialize")
@@ -164,7 +170,7 @@ async function rpc(req, db, grant) {
       serverInfo: info,
       instructions:
         freshHint +
-        " After connecting call get_daily_metrics. If both last_browser_update and last_synced_at are null, offer a no-install check-in first. For automatic updates offer " +
+        " After connecting call get_daily_metrics. If last_chat_update, last_browser_update and last_synced_at are all null, offer a no-install check-in first. For automatic updates offer " +
         new URL("/setup", req.url).href +
         ". " +
         setupHint +
@@ -199,7 +205,8 @@ async function rpc(req, db, grant) {
             inputSchema,
             annotations: {
               readOnlyHint: !Object.hasOwn(coachTools, name),
-              destructiveHint: name.startsWith("set_"),
+              destructiveHint:
+                name.startsWith("set_") || name === "log_check_in",
               openWorldHint: false,
             },
           };
@@ -209,7 +216,9 @@ async function rpc(req, db, grant) {
     if (canWrite(grant.scope, params.name)) {
       try {
         const response =
-          params.name === "prepare_check_in"
+          params.name === "prepare_check_in" ||
+          (params.name === "log_check_in" &&
+            !(await load(db, grant.owner)).meta.direct?.includes(grant.id))
             ? await prepare(db, grant, params.arguments ?? {}, req.url)
             : await save(
                 db,
@@ -244,6 +253,10 @@ async function rpc(req, db, grant) {
       const d = data.meta.diagnostics;
       d.check_in_url = new URL("/check-in", req.url).href;
       d.apple_health_import_url = new URL("/import-health", req.url).href;
+      d.last_chat_update = data.meta.last_chat_update ?? null;
+      d.direct_check_in_enabled =
+        grant.scope === "coach_full" && !!data.meta.direct?.includes(grant.id);
+      d.automation_url = new URL("/automate", req.url).href;
       d.last_browser_update = data.meta.last_browser_update ?? null;
       d.checked_at = new Date().toISOString();
       d.sync_now_url = new URL("/sync-now", req.url).href;
@@ -255,9 +268,10 @@ async function rpc(req, db, grant) {
         : null;
       if (!d.last_synced_at) {
         d.apple_health_setup_url = new URL("/setup", req.url).href;
-        d.next_step = d.last_browser_update
-          ? "Browser readings are snapshots. Check their dates and offer check_in_url or apple_health_import_url for newer values."
-          : setupHint;
+        d.next_step =
+          d.last_chat_update || d.last_browser_update
+            ? "Browser and chat readings are snapshots. Check their dates and offer check_in_url or apple_health_import_url for newer values."
+            : setupHint;
       } else {
         d.next_step = freshHint;
       }
@@ -309,11 +323,42 @@ async function load(db, owner) {
   };
 }
 const dashboard = (history, date) => apply({}, history, "dashboard", { date });
-async function save(db, owner, tool, args, grant) {
+async function save(db, owner, tool, args, grant, approved = null) {
   for (let i = 0; i < 3; i++) {
     const { revision, history, meta } = await load(db, owner);
     let result;
-    if (!grant && ["save_check_in", "save_export"].includes(tool)) {
+    if (!grant && tool === "disable_direct") {
+      const id = z.string().uuid().parse(args.id);
+      meta.direct = (meta.direct ?? []).filter((v) => v !== id);
+      result = { disabled: true };
+    } else if (grant?.scope === "coach_full" && tool === "log_check_in") {
+      if (!meta.direct?.includes(grant.id)) return bad("Review required.", 403);
+      const values = z.strictObject(draftFields).parse(args);
+      if (Object.keys(values).length < 2) return bad("Missing readings.");
+      const received = meta.receipts?.[values.date]?.received_fields ?? [];
+      if (received.some((k) => Object.hasOwn(values, k)))
+        return bad(
+          "This day contains overlapping device readings. Use prepare_check_in for manual review.",
+        );
+      const entry = apply({ add() {} }, history, "log_metrics", values, {
+        id: grant.id,
+        name: "AI check-in",
+      });
+      if (!entry.duplicate)
+        meta.last_chat_update = {
+          date: values.date,
+          saved_at: new Date().toISOString(),
+          fields: Object.keys(values).filter((k) => k !== "date"),
+        };
+      result = {
+        saved: true,
+        duplicate: !!entry.duplicate,
+        date: values.date,
+        method: "chat",
+      };
+    } else if (!grant && ["save_check_in", "save_export"].includes(tool)) {
+      if (approved)
+        meta.direct = [...new Set([...(meta.direct ?? []), approved])];
       const check = tool === "save_check_in";
       const days = check
         ? [z.strictObject(draftFields).parse(args.values)]
@@ -467,7 +512,7 @@ async function route(req, db, assets) {
   const owner = req.headers.get("oai-authenticated-user-id");
   if (path === "/healthz")
     return json({
-      version: "1.5.0",
+      version: "1.6.0",
       ok: (await db.prepare("SELECT 1 FROM fitness LIMIT 0").all()).success,
     });
   if (path === "/sync-now")
@@ -598,18 +643,33 @@ async function route(req, db, assets) {
   if (path !== "/api/action") return bad("Not found", 404);
   const { tool, args } = await req.json();
   if (tool === "get_check_in") {
-    const values = await draft(db, owner, args.ticket);
-    return values
-      ? json({ values })
+    const review = await draft(db, owner, args.ticket);
+    return review
+      ? json({
+          values: review.readings,
+          assistant: (
+            await db
+              .prepare("SELECT name FROM grants WHERE id=? AND owner=?")
+              .bind(review.grant, owner)
+              .first()
+          )?.name,
+        })
       : bad(
           "This draft expired, was replaced or belongs to another account.",
           404,
         );
   }
   if (tool === "save_check_in" && args.ticket) {
-    if (!(await draft(db, owner, args.ticket)))
-      return bad("Review link expired. Create a new check-in.");
-    const result = await save(db, owner, tool, args);
+    const review = await draft(db, owner, args.ticket);
+    if (!review) return bad("Review link expired. Create a new check-in.");
+    const result = await save(
+      db,
+      owner,
+      tool,
+      args,
+      null,
+      args.allowDirect === true ? review.grant : null,
+    );
     if (result.ok)
       await db
         .prepare(
@@ -634,7 +694,10 @@ async function route(req, db, assets) {
         sharing: meta.sharing,
         shortcutVersion: meta.shortcutVersion,
       },
-      agents: agents.results,
+      agents: agents.results.map((a) => ({
+        ...a,
+        direct: meta.direct?.includes(a.id) ?? false,
+      })),
       receipt: meta.receipts?.[args.date],
     });
   }

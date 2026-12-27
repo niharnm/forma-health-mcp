@@ -1265,3 +1265,20 @@ p {
   color: #606c65;
   font-size: 14px;
 }
+.browser-health .direct-chat {
+  display: block;
+  line-height: 1.45;
+  font-size: 14px;
+  background: #f1f4ef;
+  padding: 14px;
+  border-radius: 14px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.direct-chat input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+  margin-right: 8px;
+  accent-color: #217653;
+}
