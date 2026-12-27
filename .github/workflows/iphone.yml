@@ -34,3 +34,22 @@ jobs:
           name: Forma-iPhone-project
           path: Forma-iPhone.zip
           if-no-files-found: error
+  developer-preview:
+    needs: iphone
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Forma-iPhone-project
+      - name: Check the project and publish a source-only preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          unzip -t Forma-iPhone.zip
+          unzip -Z1 Forma-iPhone.zip | grep -Fx 'Forma-iPhone/ios/Forma.xcodeproj/project.pbxproj'
+          unzip -Z1 Forma-iPhone.zip | grep -Fx 'Forma-iPhone/health-types.json'
+          if unzip -Z1 Forma-iPhone.zip | grep -Ei '\.(mobileprovision|p8|p12|cer|key|pem)$'; then exit 1; fi
+          gh release create "ios-source-${GITHUB_SHA:0:7}" Forma-iPhone.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Forma for iPhone · Xcode developer preview" --notes "Open ios/Forma.xcodeproj with Xcode and select your development team. Includes source and an unsigned Xcode project for iOS 17 or newer. This preview is not an installable IPA or TestFlight build. See ios/README.md for signing and verification."
