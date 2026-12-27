@@ -1,6 +1,6 @@
 {
   "name": "forma-health-mcp",
-  "version": "1.0.0",
+  "version": "1.8.0",
   "description": "Connect Apple Health and training history to your AI fitness coach using MCP.",
   "main": "server.js",
   "scripts": {

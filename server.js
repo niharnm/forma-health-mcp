@@ -359,7 +359,7 @@ app.post("/ingest", (req, res) => {
   );
 });
 app.post("/mcp", async (req, res) => {
-  const server = new McpServer({ name: "forma", version: "1.0.0" });
+  const server = new McpServer({ name: "forma", version: "1.8.0" });
   for (const [tool, inputSchema] of Object.entries({ ...schema, ...chat })) {
     if (
       !req.a.scopes.split(",").includes(permission(tool)) ||

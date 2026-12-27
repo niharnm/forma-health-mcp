@@ -4,6 +4,8 @@
 
 **[Open Forma Sync](https://forma-health-sync.roamingbluff64.chatgpt.site/)** · [Quick check-in](https://forma-health-sync.roamingbluff64.chatgpt.site/check-in) · [Import Health](https://forma-health-sync.roamingbluff64.chatgpt.site/import-health) · [Automatic updates](https://forma-health-sync.roamingbluff64.chatgpt.site/automate) · [Connect your AI](docs/sync.md) · [Use offline](https://niharnm.github.io/forma-health-mcp/) · [Install on iPhone](docs/iphone.md)
 
+[Download the latest release](https://github.com/niharnm/forma-health-mcp/releases/latest) for the offline web build, signed Shortcut template and iPhone Xcode project. The iPhone project requires local Apple signing. To get started without Xcode, use [Forma Sync](https://forma-health-sync.roamingbluff64.chatgpt.site/) and add its MCP link in your assistant.
+
 | Edition | Best for | Where records live |
 | --- | --- | --- |
 | [Forma Sync](docs/sync.md) | Browser check-ins, reviewed Apple Health imports and scheduled Shortcut uploads. Six read tools and eight optional coaching tools. | Hosted beta, sign in with ChatGPT |
