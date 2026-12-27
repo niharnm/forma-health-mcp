@@ -5,6 +5,7 @@
   "main": "server.js",
   "scripts": {
     "test": "node --test test.js",
+    "bench:mcp": "node scripts/bench-mcp.js",
     "build": "vite build",
     "start": "node server.js",
     "build:device": "vite build --mode device --base=./ --outDir dist-device && node scripts/offline.js"
@@ -35,6 +36,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "gpt-tokenizer": "3.4.0",
     "playwright": "^1.66.1",
     "prettier": "^3.10.3",
     "vite": "^8.4.5"
