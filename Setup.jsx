@@ -66,7 +66,11 @@ function CopyField({ label, text, privateValue = false }) {
           {state || "Copy"}
         </button>
       </div>
-      <code>{privateValue && !show ? "Bearer ••••••••••••••••••" : text}</code>
+      <code>
+        {privateValue && !show
+          ? (text.startsWith("Bearer ") ? "Bearer " : "") + "••••••••••••••••••"
+          : text}
+      </code>
       {privateValue && (
         <button onClick={() => reveal(!show)}>
           {show ? "Hide" : "Show"} private value
@@ -153,6 +157,8 @@ export default function Setup({ api, open, agents, today, refresh, sync }) {
     [error, fail] = useState("");
   const [verified, setVerified] = useState(null);
   const [scheduled, confirmSchedule] = useState(false);
+  const [manual, setManual] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [existing, setExisting] = useState(false);
   const [initialReceipts] = useState(
     () => new Map(agents.map((a) => [a.id, a.last_sync])),
@@ -197,6 +203,12 @@ export default function Setup({ api, open, agents, today, refresh, sync }) {
     fail("");
     try {
       const board = await api("dashboard", { date: today });
+      if (hosted && board.sync?.last_test_at && !board.sync?.last_synced_at) {
+        fail(
+          "The phone reached Forma. No readings yet. Check Health permissions, unlock your phone and run Sync Forma again.",
+        );
+        return;
+      }
       const receipt = board.agents
         .filter(
           (a) =>
@@ -233,8 +245,181 @@ export default function Setup({ api, open, agents, today, refresh, sync }) {
   }
   function finish() {
     move(0);
+    if (location.pathname === "/setup")
+      window.history.replaceState(null, "", "/");
     open(null);
   }
+  async function install() {
+    lock(true);
+    fail("");
+    try {
+      const pending = key
+        ? Promise.resolve(key)
+        : api("grant", { name: "Sync Forma · iPhone", scopes: ["write_log"] });
+      // Safari requires clipboard access to start inside the user's tap.
+      let copy;
+      if (navigator.clipboard?.write && window.ClipboardItem) {
+        try {
+          copy = navigator.clipboard
+            .write([
+              new ClipboardItem({
+                "text/plain": pending.then(
+                  (g) => new Blob([g.token], { type: "text/plain" }),
+                ),
+              }),
+            ])
+            .then(
+              () => true,
+              () => false,
+            );
+        } catch {}
+      }
+      const grant = await pending;
+      setKey(grant);
+      refresh();
+      let ok = await copy;
+      if (!ok)
+        try {
+          await navigator.clipboard.writeText(grant.token);
+          ok = true;
+        } catch {}
+      setCopied(Boolean(ok));
+      const link = document.createElement("a");
+      link.href = "/Sync%20Forma.shortcut";
+      link.download = "Sync Forma.shortcut";
+      document.body.append(link);
+      link.click();
+      link.remove();
+    } catch (e) {
+      fail(e.message);
+    } finally {
+      lock(false);
+    }
+  }
+  if (hosted && !manual)
+    return (
+      <div className="setup">
+        <div className="setup-title">
+          <span>
+            <Smartphone size={24} />
+          </span>
+          <div>
+            <small>Apple Health · iPhone</small>
+            <h3 tabIndex="-1" ref={heading}>
+              {verified
+                ? "Connected to Forma"
+                : key
+                  ? "Finish on your iPhone"
+                  : "Connect Apple Health"}
+            </h3>
+          </div>
+        </div>
+        {!key && !verified && (
+          <>
+            <p>
+              Install Sync Forma once. Each run updates the last three days of
+              steps, active calories, weight, resting heart rate, HRV and sleep.
+            </p>
+            <p>
+              Choose what to share in Health. Forma receives totals and sleep
+              intervals, then saves daily readings. Hosted data is accessible to
+              the operator.{" "}
+              <a href="/privacy" target="_blank" rel="noreferrer">
+                Privacy
+              </a>
+            </p>
+            <button className="primary" disabled={busy} onClick={install}>
+              {busy ? "Preparing…" : "Copy key & download Shortcut"}
+            </button>
+            <p className="setup-note">
+              Open in Safari on iPhone. Your private upload key goes to the
+              clipboard. Only paste it into Sync Forma.
+            </p>
+          </>
+        )}
+        {key && !verified && (
+          <>
+            <div className="setup-box">
+              <b>
+                {copied
+                  ? "Upload key copied"
+                  : "Copy your key before installing"}
+              </b>
+              <p>Keep this key private. Never share the installed Shortcut.</p>
+              <CopyField
+                label="Private upload key"
+                text={key.token}
+                privateValue
+              />
+            </div>
+            <ol>
+              <li>
+                Open <b>Sync Forma.shortcut</b> in Downloads and tap{" "}
+                <b>Set Up Shortcut</b>. Paste the key and tap{" "}
+                <b>Add Shortcut</b>.
+              </li>
+              <li>
+                Run once with your iPhone unlocked. Allow the Health readings
+                you want and approve sending them to {location.hostname}.
+              </li>
+            </ol>
+            <button className="primary" onClick={check} disabled={busy}>
+              {busy ? "Checking…" : "Check first upload"}
+            </button>
+            <a
+              className="setup-link"
+              href="/Sync%20Forma.shortcut"
+              download="Sync Forma.shortcut"
+            >
+              Download again
+            </a>
+          </>
+        )}
+        {verified && (
+          <div className="setup-box">
+            <b>
+              Upload received · {new Date(verified.last_sync).toLocaleString()}
+            </b>
+            <p>
+              {verified.coverage?.received_fields?.length
+                ? "Today · " + verified.coverage.received_fields.join(", ")
+                : "Open your log to check which dates have readings."}
+            </p>
+          </div>
+        )}
+        <details open={Boolean(verified)}>
+          <summary>Schedule automatic updates</summary>
+          <p>
+            In Shortcuts, tap Automation → + → Time of Day → Daily. Pick a time,
+            choose Run Immediately and select Sync Forma. Repeat for a morning
+            and evening run if you like. iOS can block Health reads while
+            locked.
+          </p>
+        </details>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        {verified ? (
+          <button className="primary" onClick={finish}>
+            Done
+          </button>
+        ) : (
+          !key && (
+            <button
+              className="setup-link"
+              onClick={() => {
+                move(0);
+                setManual(true);
+              }}
+            >
+              Use manual setup instead
+            </button>
+          )
+        )}
+      </div>
+    );
   return (
     <div className="setup">
       {!device && (

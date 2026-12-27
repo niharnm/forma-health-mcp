@@ -225,7 +225,11 @@ function App() {
   const [date, setDate] = useState(today),
     [tab, page] = useState("Overview"),
     [data, set] = useState(),
-    [modal, show] = useState(),
+    [modal, show] = useState(
+      hosted && location.pathname === "/setup"
+        ? { kind: "Apple Health setup" }
+        : undefined,
+    ),
     [error, fail] = useState(""),
     [busy, lock] = useState(false),
     [query, search] = useState(""),
@@ -1360,11 +1364,10 @@ function App() {
                 )}
                 <h3>ChatGPT, Claude &amp; Grok Bot</h3>
                 <p>
-                  Add this URL as a custom MCP connector with OAuth. Approve
-                  read access in this browser after checking the callback
-                  domain.{" "}
-                  {hosted &&
-                    "To let this assistant log meals, weight and workouts and change goals and timezone, reconnect and choose Allow read and logging or use a full coach token."}
+                  Add this URL as an OAuth connector. Check the callback domain.
+                  {hosted
+                    ? " Choose Allow read and logging to connect your coach. For read-only clients, create a separate read token below."
+                    : " Approve read access in your browser."}
                 </p>
                 <pre>
                   {location.origin}
