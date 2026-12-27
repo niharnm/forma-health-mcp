@@ -67,7 +67,7 @@ async function consentPage(db, owner, request) {
   const id = secret();
   await save(db, "request:" + id, { ...request, owner }, 300000);
   return html(
-    `<h1>Share fitness records?</h1><p>Check that <b>${esc(request.host)}</b> belongs to the assistant you are connecting. It will be able to read all active workouts, meals, measurements and targets, including their names. Notes, memories and edit history stay private.</p><p>Revoke access in Connections at any time. Your assistant’s provider may keep data it has already received.</p><form method="post" action="/consent"><input name="id" type="hidden" value="${id}"><button>Allow read access</button><p>Optional logging also lets this assistant add weigh-ins and workouts and change your goals.</p><button name="logging" value="yes">Allow read and logging</button><a href="/">Cancel</a></form><small>After approval, you’ll return to your assistant to finish connecting.</small>`,
+    `<h1>Share fitness records?</h1><p>Check that <b>${esc(request.host)}</b> belongs to the assistant you are connecting. It will be able to read all active workouts, meals, measurements and targets, including their names. Notes, memories and edit history stay private.</p><p>Revoke access in Connections at any time. Your assistant’s provider may keep data it has already received.</p><form method="post" action="/consent"><input name="id" type="hidden" value="${id}"><button>Allow read access</button><p>Optional logging also lets this assistant add meals, weigh-ins and workouts and change your goals and timezone.</p><button name="logging" value="yes">Allow read and logging</button><a href="/">Cancel</a></form><small>After approval, you’ll return to your assistant to finish connecting.</small>`,
   );
 }
 export async function oauth(req, db, owner) {
@@ -237,7 +237,7 @@ export async function oauth(req, db, owner) {
           crypto.randomUUID(),
           a.owner,
           a.host,
-          a.logging ? "coach" : "read",
+          a.logging ? "coach_full" : "read",
           a.client,
         )
         .run();
@@ -257,7 +257,9 @@ export async function oauth(req, db, owner) {
     return json({
       access_token: access,
       refresh_token: refresh,
-      scope: grant?.scope === "coach" ? "read coach" : "read",
+      scope: ["coach", "coach_full"].includes(grant?.scope)
+        ? "read coach"
+        : "read",
       token_type: "Bearer",
       expires_in: 3600,
     });
