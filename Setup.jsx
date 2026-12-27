@@ -131,7 +131,9 @@ function Metrics() {
         </li>
         <li>
           <code>workouts</code> · An array of completed workouts. Each needs a
-          local date, 24-hour start time, name, sport and minutes.
+          local date, 24-hour start time, name, sport and minutes. Include{" "}
+          <code>average_hr</code> in bpm if known. Send an empty array only when
+          you checked and found no workouts.
         </li>
       </ul>
       <a
@@ -144,7 +146,7 @@ function Metrics() {
     </details>
   );
 }
-export default function Setup({ api, open, agents, today, refresh }) {
+export default function Setup({ api, open, agents, today, refresh, sync }) {
   const [step, setStep] = useState(() => (device ? 0 : savedStep()));
   const [key, setKey] = useState(null),
     [busy, lock] = useState(false),
@@ -424,7 +426,10 @@ export default function Setup({ api, open, agents, today, refresh }) {
               </div>
               <CopyField
                 label="Local timezone"
-                text={Intl.DateTimeFormat().resolvedOptions().timeZone}
+                text={
+                  sync?.timezone ??
+                  Intl.DateTimeFormat().resolvedOptions().timeZone
+                }
               />
               <p>
                 Use this zone if it matches your iPhone. Keep all dates and
@@ -445,6 +450,13 @@ export default function Setup({ api, open, agents, today, refresh }) {
                   the upload.
                 </li>
               </ol>
+              {sync && (
+                <p>
+                  Match <code>log_code</code> in Show Result and your
+                  assistant’s get_day response to <b>{sync.log_code}</b>. If
+                  they differ, check which account you signed into.
+                </p>
+              )}
               {verified ? (
                 <div role="status" className="setup-box">
                   <b>
@@ -527,8 +539,9 @@ export default function Setup({ api, open, agents, today, refresh }) {
               </ol>
               <p>
                 For sleep, resting heart rate and HRV, add another automation
-                after waking. iOS may block Health reads while locked. Check the
-                last import tomorrow. If needed, run manually while unlocked.
+                after waking, for example at 7 AM. iOS may block Health reads
+                while locked. Check the last import tomorrow. If needed, run
+                manually while unlocked.
               </p>
               <a
                 className="setup-link"
