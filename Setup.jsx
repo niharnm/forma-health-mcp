@@ -1,3 +1,4 @@
+import topics from "./health-types.json";
 import React, { useEffect, useRef, useState } from "react";
 import {
   Share,
@@ -150,6 +151,65 @@ function Metrics() {
     </details>
   );
 }
+const keys = Object.keys(topics);
+const groups = [...new Set(Object.values(topics).map(([group]) => group))];
+function TopicPicker({ chosen, change, disabled }) {
+  function toggle(list, enable) {
+    change(
+      enable
+        ? [...new Set([...chosen, ...list])]
+        : chosen.filter((k) => !list.includes(k)),
+    );
+  }
+  return (
+    <fieldset className="topics" disabled={disabled}>
+      <div className="topic-head">
+        <strong>
+          {chosen.length} of {keys.length} selected
+        </strong>
+        <button
+          type="button"
+          onClick={() => change(chosen.length === keys.length ? [] : keys)}
+        >
+          {chosen.length === keys.length ? "Clear all" : "Select all"}
+        </button>
+      </div>
+      {groups.map((group) => {
+        const list = keys.filter((k) => topics[k][0] === group);
+        const count = list.filter((k) => chosen.includes(k)).length;
+        return (
+          <details key={group}>
+            <summary>
+              {group}
+              <span>
+                {count} / {list.length}
+              </span>
+            </summary>
+            <label>
+              <input
+                type="checkbox"
+                checked={count === list.length}
+                onChange={(e) => toggle(list, e.target.checked)}
+              />
+              All in {group}
+            </label>
+            {list.map((k) => (
+              <label key={k}>
+                <input
+                  type="checkbox"
+                  checked={chosen.includes(k)}
+                  onChange={(e) => toggle([k], e.target.checked)}
+                />
+                {topics[k][1]}
+                <small>{topics[k][3]}</small>
+              </label>
+            ))}
+          </details>
+        );
+      })}
+    </fieldset>
+  );
+}
 export default function Setup({ api, open, agents, today, refresh, sync }) {
   const [step, setStep] = useState(() => (device ? 0 : savedStep()));
   const [key, setKey] = useState(null),
@@ -157,6 +217,11 @@ export default function Setup({ api, open, agents, today, refresh, sync }) {
     [error, fail] = useState("");
   const [verified, setVerified] = useState(null);
   const [scheduled, confirmSchedule] = useState(false);
+  const [chosen, choose] = useState(() => sync?.sharing ?? []);
+  const [downloading, delay] = useState(false);
+  const [saved, markSaved] = useState(false);
+  const timer = useRef();
+  useEffect(() => () => clearTimeout(timer.current), []);
   const [manual, setManual] = useState(false);
   const [copied, setCopied] = useState(false);
   const [existing, setExisting] = useState(false);
@@ -179,7 +244,7 @@ export default function Setup({ api, open, agents, today, refresh, sync }) {
     const el = heading.current;
     el.closest(".dialog").scrollTop = 0;
     el.focus({ preventScroll: true });
-  }, [step]);
+  }, [step, !!key, !!verified, manual]);
   async function create() {
     lock(true);
     fail("");
@@ -253,9 +318,9 @@ export default function Setup({ api, open, agents, today, refresh, sync }) {
     lock(true);
     fail("");
     try {
-      const pending = key
-        ? Promise.resolve(key)
-        : api("grant", { name: "Sync Forma · iPhone", scopes: ["write_log"] });
+      const pending = api("set_health_sharing", { fields: chosen }).then(() =>
+        api("grant", { name: "Sync Forma · iPhone", scopes: ["write_log"] }),
+      );
       // Safari requires clipboard access to start inside the user's tap.
       let copy;
       if (navigator.clipboard?.write && window.ClipboardItem) {
@@ -284,12 +349,17 @@ export default function Setup({ api, open, agents, today, refresh, sync }) {
           ok = true;
         } catch {}
       setCopied(Boolean(ok));
-      const link = document.createElement("a");
-      link.href = "/Sync%20Forma.shortcut";
-      link.download = "Sync Forma.shortcut";
-      document.body.append(link);
-      link.click();
-      link.remove();
+      if (!heading.current) return;
+      delay(true);
+      timer.current = setTimeout(() => {
+        delay(false);
+        const link = document.createElement("a");
+        link.href = "/Sync%20Forma.shortcut";
+        link.download = "Sync Forma.shortcut";
+        document.body.append(link);
+        link.click();
+        link.remove();
+      }, 3000);
     } catch (e) {
       fail(e.message);
     } finally {
@@ -309,7 +379,7 @@ export default function Setup({ api, open, agents, today, refresh, sync }) {
               {verified
                 ? "Connected to Forma"
                 : key
-                  ? "Finish on your iPhone"
+                  ? "Open Sync Forma in Downloads"
                   : "Connect Apple Health"}
             </h3>
           </div>
@@ -317,62 +387,118 @@ export default function Setup({ api, open, agents, today, refresh, sync }) {
         {!key && !verified && (
           <>
             <p>
-              Install Sync Forma once. Each run updates the last three days of
-              steps, active calories, weight, resting heart rate, HRV and sleep.
+              Choose what your Shortcut shares with Forma and your AI. Each run
+              refreshes today and the prior two days.
             </p>
-            <p>
-              Choose what to share in Health. Forma receives totals and sleep
-              intervals, then saves daily readings. Hosted data is accessible to
-              the operator.{" "}
+            <TopicPicker
+              chosen={chosen}
+              change={(v) => {
+                choose(v);
+                markSaved(false);
+              }}
+              disabled={busy}
+            />
+            <p className="setup-note">
+              Hosted data is accessible to the operator.{" "}
+              {chosen.includes("sleep") ? "Sleep sends intervals. " : ""}
               <a href="/privacy" target="_blank" rel="noreferrer">
                 Privacy
               </a>
             </p>
-            <button className="primary" disabled={busy} onClick={install}>
-              {busy ? "Preparing…" : "Copy key & download Shortcut"}
+            {sync?.sharing && (
+              <button
+                className="primary"
+                disabled={busy || saved}
+                onClick={async () => {
+                  lock(true);
+                  fail("");
+                  try {
+                    await api("set_health_sharing", { fields: chosen });
+                    markSaved(true);
+                    refresh();
+                  } catch (e) {
+                    fail(e.message);
+                  } finally {
+                    lock(false);
+                  }
+                }}
+              >
+                {saved
+                  ? "Saved for future runs"
+                  : chosen.length
+                    ? "Save choices"
+                    : "Pause Shortcut sharing"}
+              </button>
+            )}
+            <button
+              className={sync?.sharing ? "setup-link" : "primary"}
+              disabled={busy || chosen.length === 0}
+              onClick={install}
+            >
+              {busy
+                ? "Preparing…"
+                : sync?.sharing
+                  ? "Copy new key & reinstall"
+                  : "Copy key & download Shortcut"}
             </button>
-            <p className="setup-note">
-              Open in Safari on iPhone. Your private upload key goes to the
-              clipboard. Only paste it into Sync Forma.
-            </p>
+            {writers.length > 0 && !sync?.sharing && (
+              <p className="setup-note">
+                Replacing an older Shortcut? Remove the old copy and revoke its
+                key in Connections.
+              </p>
+            )}
+            {sync?.sharing && (
+              <p className="setup-note">
+                Changes apply to the updated Shortcut. Past records stay in your
+                log.
+              </p>
+            )}
           </>
         )}
         {key && !verified && (
           <>
-            <div className="setup-box">
+            <div className="setup-box" role="status">
               <b>
-                {copied
-                  ? "Upload key copied"
-                  : "Copy your key before installing"}
+                {downloading
+                  ? "Download starts in 3 seconds…"
+                  : "Tap Safari’s Downloads → Sync Forma.shortcut"}
               </b>
-              <p>Keep this key private. Never share the installed Shortcut.</p>
-              <CopyField
-                label="Private upload key"
-                text={key.token}
-                privateValue
-              />
+              <p>
+                {copied
+                  ? "Key copied. Paste it during setup."
+                  : "Copy your private key below before setup."}
+              </p>
             </div>
             <ol>
               <li>
-                Open <b>Sync Forma.shortcut</b> in Downloads and tap{" "}
-                <b>Set Up Shortcut</b>. Paste the key and tap{" "}
+                Tap <b>Set Up Shortcut</b>, paste the key and tap{" "}
                 <b>Add Shortcut</b>.
               </li>
               <li>
-                Run once with your iPhone unlocked. Allow the Health readings
-                you want and approve sending them to {location.hostname}.
+                Run <b>Sync Forma</b> unlocked. Health may ask about one topic
+                at a time.
               </li>
             </ol>
-            <button className="primary" onClick={check} disabled={busy}>
+            <details open={!copied}>
+              <summary>Private key · never share</summary>
+              <CopyField label="Upload key" text={key.token} privateValue />
+            </details>
+            <button
+              className="primary"
+              onClick={check}
+              disabled={busy || downloading}
+            >
               {busy ? "Checking…" : "Check first upload"}
             </button>
-            <a
-              className="setup-link"
-              href="/Sync%20Forma.shortcut"
-              download="Sync Forma.shortcut"
-            >
-              Download again
-            </a>
+            {!downloading && (
+              <a
+                className="setup-link"
+                href="/Sync%20Forma.shortcut"
+                download="Sync Forma.shortcut"
+              >
+                Download again
+              </a>
+            )}
           </>
         )}
         {verified && (
@@ -390,10 +516,8 @@ export default function Setup({ api, open, agents, today, refresh, sync }) {
         <details open={Boolean(verified)}>
           <summary>Schedule automatic updates</summary>
           <p>
-            In Shortcuts, tap Automation → + → Time of Day → Daily. Pick a time,
-            choose Run Immediately and select Sync Forma. Repeat for a morning
-            and evening run if you like. iOS can block Health reads while
-            locked.
+            Shortcuts → Automation → + → Time of Day → Daily → Run Immediately →
+            Sync Forma. Add more times as needed. Health may require unlocking.
           </p>
         </details>
         {error && (

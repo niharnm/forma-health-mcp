@@ -250,6 +250,10 @@ function App() {
         })
         .catch((e) => live && fail(e.message));
     load();
+    const refreshWhenVisible = () => {
+      if (!document.hidden) load();
+    };
+    document.addEventListener("visibilitychange", refreshWhenVisible);
     let timer = setInterval(
       () => {
         if (!document.hidden) load();
@@ -258,6 +262,7 @@ function App() {
     );
     return () => {
       live = false;
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
       clearInterval(timer);
     };
   }, [date, version]);
@@ -599,6 +604,17 @@ function App() {
                 >
                   <Heart fill="currentColor" size={17} />
                   Set up Apple Health
+                </button>
+              )}
+              {hosted && data.sync?.shortcutVersion && (
+                <button
+                  onClick={() =>
+                    location.assign(
+                      "shortcuts://run-shortcut?name=Sync%20Forma",
+                    )
+                  }
+                >
+                  Sync now
                 </button>
               )}
               <button onClick={() => open("Coach brief")}>
