@@ -1,0 +1,29 @@
+name: Build signed iPhone Shortcut
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [shortcuts/build.py, .github/workflows/shortcut.yml]
+permissions:
+  contents: read
+jobs:
+  sign:
+    runs-on: macos-15
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Generate and validate the public template
+        run: |
+          python3 shortcuts/build.py /tmp/unsigned.shortcut
+          plutil -lint /tmp/unsigned.shortcut
+      - name: Sign for distribution using Apple Shortcuts
+        run: |
+          shortcuts sign --mode anyone --input /tmp/unsigned.shortcut --output "Sync Forma.shortcut"
+          test "$(head -c 4 'Sync Forma.shortcut')" = AEA1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sync-forma
+          path: Sync Forma.shortcut
+          if-no-files-found: error
