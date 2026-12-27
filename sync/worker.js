@@ -475,7 +475,10 @@ export async function handle(req, db, assets) {
   // A no-referrer document sends Origin: null on a browser form POST.
   // Keep the same-origin check on /consent without leaking URLs to other sites.
   const path = new URL(req.url).pathname;
-  const authPage = path === "/authorize" || path.startsWith("/connect/resume/");
+  const authPage =
+    path === "/iphone" ||
+    path === "/authorize" ||
+    path.startsWith("/connect/resume/");
   res.headers.set("Referrer-Policy", authPage ? "same-origin" : "no-referrer");
   res.headers.set("X-Content-Type-Options", "nosniff");
   res.headers.set("X-Frame-Options", "DENY");
