@@ -12,6 +12,8 @@ After the token exchange, the dashboard shows the authorized callback domain. **
 
 ### Ask for one focused read
 
+[Focused history, repeat checks and benchmarks](mcp-performance.md)
+
 | Question | MCP tool | Arguments |
 | --- | --- | --- |
 | How am I doing today? | `get_day` | `{}` |

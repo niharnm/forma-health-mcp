@@ -13,7 +13,7 @@
 
 The hosted service uses `https://forma-health-sync.roamingbluff64.chatgpt.site/api/mcp`. Each person authorizes their own assistant and chooses which Health topics to share. Device records stay local unless you explicitly import a backup. [Hosted privacy details](https://forma-health-sync.roamingbluff64.chatgpt.site/privacy)
 
-[Apple Health setup](docs/apple-health.md) · [Connect your AI](docs/connect.md) · [Self-host](#self-host) · [Security](SECURITY.md) · [MIT license](LICENSE)
+[Apple Health setup](docs/apple-health.md) · [Connect your AI](docs/connect.md) · [MCP performance](docs/mcp-performance.md) · [Self-host](#self-host) · [Security](SECURITY.md) · [MIT license](LICENSE)
 
 ![Forma showing sample steps, sleep, HRV, body weight, hydration and nutrition](docs/dashboard.webp)
 

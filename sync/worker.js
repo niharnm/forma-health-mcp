@@ -28,14 +28,14 @@ const descriptions = {
   get_coach_brief:
     "Detailed training, nutrition and recovery review, up to 30 days ending on date.",
   get_day:
-    "Today: {}. Use view=summary for a date, week for 7-day averages, full for entries and diagnostics. For repeated summary/week checks, compare=start then pass the returned tag only while the prior answer is in context.",
+    "Today: {}. Date alone returns full entries. Use view=summary for totals, week for 7-day averages, full for diagnostics. For repeated summary/week checks, compare=start then pass the returned tag only while the prior answer is in context.",
   get_trends: "Full daily metrics, nutrition and 7-day averages through to.",
   get_workouts:
-    "Use view=summary for recent sessions, sport optional. Only checked dates confirm coverage.",
+    "Use view=summary for recent sessions, sport optional. Follow next_offset. Only checked ranges confirm coverage.",
   get_strength_history:
     "Filter exercise by substring. Use view=sets for lifts. Resume next_offset and next_set_offset with offset and set_offset.",
   get_daily_metrics:
-    "fields (1–8): steps, sleep, weight, hrv, resting_hr, active_calories, other Health keys, macros, ml, kcal or workouts_completed. Use columns for daily arrays, stats for averages and half-period change. Default 7 days.",
+    "fields (1–8): steps, sleep, weight, hrv, resting_hr, active_calories, other Health keys, protein, carbs, fat, ml, kcal or workouts_completed. Use columns for daily arrays, stats for averages and half-period change. Default 7 days.",
 };
 function call(rows, meta, { name, arguments: args = {} }) {
   if (!Object.hasOwn(descriptions, name)) throw Error("Unknown tool");
@@ -412,7 +412,7 @@ async function rpc(req, db, grant) {
             type: "text",
             text:
               params.name === "get_daily_metrics"
-                ? 'Use date OR from/to (1–366 days). For format=columns or stats, include fields like ["steps","sleep","hrv","resting_hr","weight","active_calories"] (max 8).'
+                ? 'Use date OR from/to (1–366 days). For format=columns or stats, include fields like ["steps","sleep","hrv","resting_hr","weight","active_calories"] or protein, carbs, fat, kcal, ml, workouts_completed (max 8).'
                 : params.name === "get_workouts" ||
                     params.name === "get_strength_history"
                   ? "Use from ≤ to, limit 1–30, view=summary or sets. Only use set_offset with sets."
