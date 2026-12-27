@@ -22,3 +22,15 @@ jobs:
         run: |
           xcodegen generate
           xcodebuild -quiet -project Forma.xcodeproj -scheme Forma -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+      - name: Package the tested Xcode project without account settings
+        run: |
+          mkdir -p Forma-iPhone/ios
+          cp health-types.json LICENSE Forma-iPhone/
+          cp -R ios/Sources ios/Info.plist ios/Forma.entitlements ios/Forma.xcodeproj ios/README.md ios/project.yml Forma-iPhone/ios/
+          find Forma-iPhone -name '*.xcuserstate' -delete
+          ditto -c -k --keepParent Forma-iPhone Forma-iPhone.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Forma-iPhone-project
+          path: Forma-iPhone.zip
+          if-no-files-found: error
