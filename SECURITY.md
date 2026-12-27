@@ -17,3 +17,11 @@ The public GitHub Pages build uses browser storage without app-level encryption.
 ## Hosted edition
 
 Read [Sync privacy and permissions](docs/sync.md#what-you-share). The Sync worker depends on the ChatGPT Sites gateway to supply authenticated identity headers and remove untrusted ones. Never expose this worker directly on an origin where callers can set identity headers. The OAuth endpoints delegate read-only MCP access to a signed-in user’s fitness records. The upload endpoint accepts a separate write token. Provider and operator access, hosting quotas and retention limits apply.
+
+## Hosted check-ins
+
+Direct chat logging is disabled by default. Only a signed-in owner can opt in for a specific logging connection when reviewing its temporary draft. The server checks that permission on each direct write. Revoking a connection invalidates its access. A replacement connection requires separate approval. Do not put access tokens, phone numbers or medical details in message triggers. Use a trusted sender and a distinct phrase. A matching message may start an upload even if received unintentionally.
+
+The browser import worker is denied network access. The check-in form submits structured measurements. Keep screenshots private unless you choose to share them with your assistant. Do not send an export file to an AI provider.
+
+After building the hosted client, run `node scripts/check-credentials.js` to check tracked files and the client bundle for common credential formats. This is a limited check. Review changes before publishing. Keep service credentials in host-managed secrets and out of client build variables. Never commit a configured Shortcut.

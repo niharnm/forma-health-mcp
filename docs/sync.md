@@ -16,6 +16,22 @@ Imports support files with up to 2 GB of XML. Large exports may exceed a phone�
 
 These are snapshots. Ask your assistant to read the log again after saving. `last_browser_update` records when you saved and the latest date added. `last_synced_at` tracks device uploads separately. For unattended uploads use the Shortcut below.
 
+### Log a check-in without leaving your chat
+
+Once connected, try “Use log_check_in to save these readings for today” followed by the numbers you want to record. If your client supports images you can send a cropped screenshot. The assistant must extract the numbers and confirm unclear dates and units. Only the six fields listed above are accepted. Include kg for weight and decimal hours for sleep in the tool call.
+
+The first call returns a review link. Check the assistant name and measurements. Enable direct check-ins before saving if you want this connection to save future readings without a browser step. This lets it update any of the six daily values. Leave it unchecked to review every time. Turn access off in **Connections → Turn off direct check-ins**. Use `prepare_check_in` to request a review even when direct logging is enabled.
+
+Direct saves set `last_chat_update`. A phone upload has its own timestamp. When a submitted field overlaps the stored device receipt for that day, ask for a review link instead. Refresh the tool list if needed.
+
+### Copy or speak instead of typing
+
+In [Quick check-in](https://forma-health-sync.roamingbluff64.chatgpt.site/check-in), open **Paste or dictate readings**. Copy text using Live Text in Photos or use the keyboard microphone. For example, try “8,200 steps, slept 7 hours 10 minutes, HRV 40 ms”. Use English labels, commas or new lines and an explicit weight unit. Tap **Fill empty fields**, check the date and correct the preview. Forma sends the saved numbers only. Keyboard dictation follows your device’s privacy settings.
+
+### Sync on an event
+
+[Choose a trigger](https://forma-health-sync.roamingbluff64.chatgpt.site/automate) in Apple’s Shortcuts. Try opening your assistant, leaving Health, ending a Watch workout or connecting power. For an assistant with a dedicated SMS or iMessage sender, filter by both sender and phrase. This triggers the existing upload to Forma. The sender receives no reply. Health Sharing invitations cannot deliver readings to an ordinary bot number. Test while unlocked and verify the upload timestamp before relying on an automation.
+
 ## Bring existing logs
 
 The offline app and Sync have separate storage. To copy your log once, open the original device app, choose **Settings → Export active records**, then sign in to Sync. Open **Connections → Import a device backup** on an empty account. Review the file before selecting it. This uploads all active records, including notes and memories. There is no automatic two-way sync with the offline app. Use the hosted dashboard for ongoing logging. You can add the hosted URL to your iPhone Home Screen.
