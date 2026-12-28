@@ -6,9 +6,12 @@ Sign in with ChatGPT on the dashboard. This identifies your account even if you 
 
 ## Connect your assistant first
 
-**Check permissions before approving.** Hosted OAuth combines reading and logging in one approval. Cancel if you want read-only access. You can review and copy a **Coach brief** instead. Direct check-ins still require a separate opt-in for that connection.
+Copy the [MCP link](https://forma-health-sync.roamingbluff64.chatgpt.site/api/mcp) from Forma into a remote MCP connector using OAuth. Start authorization from the assistant. A direct request to the endpoint may return an authentication error. Sign in if prompted and verify the callback domain before deciding.
 
-Copy the [MCP link](https://forma-health-sync.roamingbluff64.chatgpt.site/api/mcp) from Forma and paste it into a remote MCP connector using OAuth. Launch authorization from the assistant. A direct request to the endpoint may return an authentication error. If you already have a session, verify the callback domain and tap **Allow read and logging**. Otherwise sign in first. Cancel returns you to your assistant without granting access.
+**The hosted OAuth screen has no read-only option.**
+
+- **Allow read and logging** grants read and coaching access even if the client requests only `scope=read`. The assistant can immediately log meals, weight and workouts and change goals and your time zone. Only saving daily check-ins without browser review requires a separate opt-in for that connection.
+- **Cancel** returns `access_denied` to the assistant and creates no grant. To share selected information without granting access, review and copy a **Coach brief** instead.
 
 After the token exchange, the dashboard shows the authorized callback domain. **Manage access** lists grants and lets you revoke them. A connection means the assistant obtained access. Health uploads and check-ins have their own timestamps. Manual token creation is under **Connections → Advanced**.
 
@@ -41,7 +44,7 @@ These are snapshots. Ask your assistant to read the log again after saving. `las
 
 Once connected, try “Use log_check_in to save these readings for today” followed by the numbers you want to record. If your client supports images you can send a cropped screenshot. The assistant must extract the numbers and confirm unclear dates and units. Only the six fields listed above are accepted. Include kg for weight and decimal hours for sleep in the tool call.
 
-The first call returns a review link. Check the assistant name and measurements. Enable direct check-ins before saving if you want this connection to save future readings without a browser step. This lets it update any of the six daily values. Leave it unchecked to review every time. Turn access off in **Connections → Turn off direct check-ins**. Use `prepare_check_in` to request a review even when direct logging is enabled.
+The first call returns a review link. Check the assistant name and measurements. Enable direct check-ins before saving if you want this connection to save future readings without a browser step. This lets it update any of the six daily values. Leave it unchecked to review every time. Turn access off in **Connections → Turn off direct check-ins**. Use `prepare_check_in` to request a review even when direct daily check-ins are enabled.
 
 Direct saves set `last_chat_update`. A phone upload has its own timestamp. When a submitted field overlaps the stored device receipt for that day, ask for a review link instead. Refresh the tool list if needed.
 
@@ -55,7 +58,9 @@ In [Quick check-in](https://forma-health-sync.roamingbluff64.chatgpt.site/check-
 
 ## Bring existing logs
 
-The offline app and Sync have separate storage. To copy your log once, open the original device app, choose **Settings → Export active records**, then sign in to Sync. Open **Connections → Import a device backup** on an empty account. Review the file before selecting it. This uploads all active records, including notes and memories. There is no automatic two-way sync with the offline app. Use the hosted dashboard for ongoing logging. You can add the hosted URL to your iPhone Home Screen.
+The offline app and Sync have separate storage. To copy your log once, open the original device app, choose **Settings → Export active records**, then check the unencrypted JSON file. Both the Device and Sync backup pickers reject files larger than 10,000,000 bytes, even if Device exported them successfully. [Verify a restore in an empty Device profile](iphone.md#back-up-your-log) before clearing the original log. Sync also has a separate [account storage limit](#what-you-share).
+
+Sign in to Sync and open **Connections → Import a device backup** on an empty account. Review the file before selecting it. This uploads all active records, including notes and memories. There is no automatic two-way sync with the offline app. Use the hosted dashboard for ongoing logging. You can add the hosted URL to your iPhone Home Screen.
 
 ## Set up automatic Apple Health uploads
 

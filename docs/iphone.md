@@ -24,7 +24,9 @@ Bookmark Forma in a regular browser window. Use **Log entry** to add a meal, a w
 
 Records live in IndexedDB in the current browser or installed app. Use **Settings → Export active records (.json)** regularly. Store the JSON securely. It includes notes and memories, excludes deleted records and undo history, and is unencrypted. Clearing website data, removing the app, private browsing or storage pressure can erase local records. There is no server recovery.
 
-To restore a backup, use a fresh installation or a separate browser profile with an empty log. In the footer, select **Import & share → Choose JSON file** and select your saved `forma.json`. Check the restored entries before relying on the copy. Keep your original log intact.
+**Check the file size.** Device can export more than 10,000,000 bytes. The file picker rejects files over that limit, even in an empty profile.
+
+**Verify the restore before clearing the original log.** Open Forma in a separate browser profile with an empty log. In the footer, select **Import & share → Choose JSON file** and choose your saved `forma.json`. Reload Forma and check the restored entries. If the file is too large or any records are missing, keep the original log intact.
 
 ## Bring in Apple Health data
 

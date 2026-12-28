@@ -20,7 +20,9 @@ Open the app online first. If you plan to install it, do that before logging and
 
 Try **Log entry → Water**, enter the amount in milliliters and choose **Save**. Reopen Forma in the same place and check your daily log.
 
-**Keep a separate backup.** Device stores records in this browser or installed app. Clearing site data, uninstalling the app or losing the device can erase your log. There is no server recovery. Use **Settings → Export active records (.json)** regularly. The file is unencrypted and excludes deleted records and undo history. [Installation and restore instructions](docs/iphone.md)
+**Keep a separate backup.** Device stores records in this browser or installed app. Clearing site data, uninstalling the app or losing the device can erase your log. There is no server recovery. Use **Settings → Export active records (.json)** regularly. The file is unencrypted and excludes deleted records and undo history.
+
+**Test the backup before clearing the original.** Device can export a valid file larger than 10,000,000 bytes, but the file picker rejects anything over that limit. [Restore the file in a separate, empty browser profile](docs/iphone.md#back-up-your-log) and check your entries first. If the restore fails, keep the original log.
 
 ## Optional Apple Health imports
 
@@ -69,8 +71,10 @@ For a live connection, check whether your client and account support remote MCP.
 
 | Edition | Connection and permissions |
 | --- | --- |
-| [Hosted Sync](docs/sync.md) | Use `https://forma-health-sync.roamingbluff64.chatgpt.site/api/mcp`. Full coaching access includes six read tools and eight coaching tools. The consent screen offers **Allow read and logging** or **Cancel**. Cancel if you only want to grant read access. Review [what you share](docs/sync.md#what-you-share) first. |
+| [Hosted Sync](docs/sync.md) | Use `https://forma-health-sync.roamingbluff64.chatgpt.site/api/mcp`. Review [what you share](docs/sync.md#what-you-share) before connecting. |
 | [Self-hosted](docs/connect.md) | Use your HTTPS origin with `/mcp`. OAuth grants read access. Separate tokens can grant specific write permissions. |
+
+**Hosted OAuth has no read-only button.** Even if the client requests only `scope=read`, **Allow read and logging** grants six read tools and eight coaching tools. The assistant can immediately log meals, weight and workouts, set goals and change your time zone. The separate opt-in applies only to daily check-ins saved without browser review. **Cancel** denies the request and creates no grant.
 
 Verify the callback domain before approval. The tests use the MCP SDK and a simulated OAuth client. Vendor apps and iPhone automations need separate verification.
 
