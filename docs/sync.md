@@ -6,9 +6,19 @@ Sign in with ChatGPT on the dashboard. This identifies your account even if you 
 
 ## Connect your assistant first
 
-Copy the [MCP link](https://forma-health-sync.roamingbluff64.chatgpt.site/api/mcp) from Forma and paste it into a remote MCP connector using OAuth. Opening the URL directly in a browser takes you to Forma. Launch authorization from the assistant. If you already have a session, verify the callback domain and tap **Allow read and logging**. Otherwise sign in first. Cancel returns you to your assistant without granting access.
+Copy the [MCP link](https://forma-health-sync.roamingbluff64.chatgpt.site/api/mcp) from Forma into a remote MCP connector using OAuth. Start authorization from the assistant. A direct request to the endpoint may return an authentication error. Sign in if prompted and verify the callback domain before deciding.
 
-After the token exchange, the dashboard shows the authorized callback domain. **Manage access** lists grants and lets you revoke them. A connection means the assistant obtained access. Health uploads and check-ins have their own timestamps. Manual token creation is under **Connections → Advanced**.
+**The hosted OAuth screen has no read-only option.**
+
+- **Allow read and logging** grants read and coaching access even if the client requests only `scope=read`. The assistant can immediately log meals, weight and workouts and change goals and your time zone. Only saving daily check-ins without browser review requires a separate opt-in for that connection.
+- **Cancel** returns `access_denied` to the assistant and creates no grant.
+
+After the token exchange, the dashboard shows the authorized callback domain. **Manage access** lists grants and lets you revoke them. A connection means the assistant obtained access. Health uploads and check-ins have their own timestamps.
+
+### Share without granting write access
+
+- **Live reads.** If your client supports private headers, open **Connections → Advanced · tokens and manual setup**. Enter a connection name, select **read** and choose **Create token**. Set the private `Authorization` header to `Bearer YOUR_READ_TOKEN` in the client. This grants access to all six [read tools](#what-you-share). Never paste the token into chat or use your Apple Health upload token here.
+- **One-time snapshot.** Open **Coach brief**, review the text and paste only what you want to share. Copying a brief grants no ongoing access to your log.
 
 ### Ask for one focused read
 
@@ -39,7 +49,7 @@ These are snapshots. Ask your assistant to read the log again after saving. `las
 
 Once connected, try “Use log_check_in to save these readings for today” followed by the numbers you want to record. If your client supports images you can send a cropped screenshot. The assistant must extract the numbers and confirm unclear dates and units. Only the six fields listed above are accepted. Include kg for weight and decimal hours for sleep in the tool call.
 
-The first call returns a review link. Check the assistant name and measurements. Enable direct check-ins before saving if you want this connection to save future readings without a browser step. This lets it update any of the six daily values. Leave it unchecked to review every time. Turn access off in **Connections → Turn off direct check-ins**. Use `prepare_check_in` to request a review even when direct logging is enabled.
+The first call returns a review link. Check the assistant name and measurements. Enable direct check-ins before saving if you want this connection to save future readings without a browser step. This lets it update any of the six daily values. Leave it unchecked to review every time. Turn access off in **Connections → Turn off direct check-ins**. Use `prepare_check_in` to request a review even when direct daily check-ins are enabled.
 
 Direct saves set `last_chat_update`. A phone upload has its own timestamp. When a submitted field overlaps the stored device receipt for that day, ask for a review link instead. Refresh the tool list if needed.
 
@@ -53,7 +63,9 @@ In [Quick check-in](https://forma-health-sync.roamingbluff64.chatgpt.site/check-
 
 ## Bring existing logs
 
-The offline app and Sync have separate storage. To copy your log once, open the original device app, choose **Settings → Export active records**, then sign in to Sync. Open **Connections → Import a device backup** on an empty account. Review the file before selecting it. This uploads all active records, including notes and memories. There is no automatic two-way sync with the offline app. Use the hosted dashboard for ongoing logging. You can add the hosted URL to your iPhone Home Screen.
+The offline app and Sync have separate storage. To copy your log once, open the original device app, choose **Settings → Export active records**, then check the unencrypted JSON file. Both the Device and Sync backup pickers reject files larger than 10,000,000 bytes, even if Device exported them successfully. [Verify a restore in an empty Device profile](iphone.md#back-up-your-log) before clearing the original log. Sync also has a separate [account storage limit](#what-you-share).
+
+Sign in to Sync and open **Connections → Import a device backup** on an empty account. Review the file before selecting it. This uploads all active records, including notes and memories. There is no automatic two-way sync with the offline app. Use the hosted dashboard for ongoing logging. You can add the hosted URL to your iPhone Home Screen.
 
 ## Set up automatic Apple Health uploads
 
@@ -102,7 +114,7 @@ https://forma-health-sync.roamingbluff64.chatgpt.site/api/mcp
 ```
 
 - **[ChatGPT](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)** and **[Claude](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)**. Sign in to Forma Sync in the browser first. Add a custom connector or app with the URL above and OAuth dynamic registration. Verify the callback domain shown on the consent screen before approving. If prompted to sign in, keep the window open. After account login, review the Forma consent screen and select **Allow read and logging**. Wait for the assistant to finish connecting. Enable the connector in your conversation.
-- **Grok Bot and other clients**. Where the client exposes remote MCP with OAuth, use the same flow. If you landed on the dashboard or an old link expired, close that tab and retry the existing connector from Grok Bot. Sign in, choose **Allow read and logging**, then wait for the callback at `www.cursor.com` to finish. Opening the dashboard directly does not initiate a connection. Grok Bot [registers the Cursor callback set](https://forum.cursor.com/t/grok-bot-custom-mcp-oauth-fails-before-sign-in-redirect-uri-not-allowed/171877). Only approve a domain you recognize for a flow you started. For clients with custom headers, create a named **read** token at the bottom of Connections. Put `Bearer YOUR_READ_TOKEN` in the Authorization header in the client's private configuration. Never use your Apple Health token for this.
+- **Grok Bot and other clients**. Where the client exposes remote MCP with OAuth, use the same flow. If you landed on the dashboard or an old link expired, close that tab and retry the existing connector from Grok Bot. Sign in, choose **Allow read and logging**, then wait for the callback at `www.cursor.com` to finish. Opening the dashboard directly does not initiate a connection. Grok Bot [registers the Cursor callback set](https://forum.cursor.com/t/grok-bot-custom-mcp-oauth-fails-before-sign-in-redirect-uri-not-allowed/171877). Only approve a domain you recognize for a flow you started. For read-only alternatives, see [Share without granting write access](#share-without-granting-write-access).
 - **Without custom connectors**, use Coach brief and copy the reviewed summary. Availability depends on the assistant, plan and workspace policies.
 
 Ask your assistant to call `get_day` with `view=week` for a compact check-in. Use `get_coach_brief` for a detailed review. Check one measurement against the dashboard. Other tools are `get_day`, `get_trends`, `get_daily_metrics`, `get_workouts` and `get_strength_history`.
@@ -120,7 +132,7 @@ Upgrade existing Shortcuts using the [rolling three-day recipe](apple-health.md#
 - Ask for `get_daily_metrics` with a date or inclusive from/to (up to 366 days, default seven ending today). It returns a days array with steps, active_calories (kcal), sleep (hours), resting_hr (bpm), hrv (ms) and weight (kg). Unknown measurements are null. Zero is a measurement.
 - Compare account and per-day `last_synced_at`. A null day stamp means no retained receipt for that day, including older imports made before this feature. Forma keeps the 366 most recent dates. The server sees successful uploads only. Check received_fields and missing_fields for the latest upload, even if earlier or manual values remain. Chat writes never advance the sync time.
 - Ask for `get_trends` with an end date in `to`. Its seven_day summary includes averages, counts of measured days and logged workouts. Both trends and daily metrics now return an object with a days array. Update clients that previously consumed bare arrays.
-- For optional writes, reconnect with OAuth and choose **Allow read and logging**. Refresh the assistant’s tools. Clients supporting private headers can use a separate **Full coach** token from Connections. Revoke unused grants. Existing read tokens stay read-only.
+- To add logging to an existing read-only connection, reconnect with OAuth and choose **Allow read and logging**. Refresh the assistant’s tools. Clients supporting private headers can use a separate **Full coach** token from Connections. Revoke unused grants. Existing read tokens stay read-only.
 - Use `log_weight` with weight and unit (lb or kg). For `log_workout` or `log_strength_session`, supply name, minutes and optional exercises. For example, an exercise can be `{"name":"Row","sets":[{"count":3,"reps":8,"weight":40,"unit":"lb"}]}`. Supply local date and time or an offset timestamp. The timezone argument overrides the saved zone. Storage uses kg.
 - Use `set_goals` with steps, protein, carbs, fat, kcal or water. Only supplied targets change. Omit date for recurring defaults. Weekday rules take priority over defaults and date-specific goals take priority over both. These tools update Forma only.
 

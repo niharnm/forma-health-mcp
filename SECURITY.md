@@ -12,15 +12,22 @@ Report security issues privately to the repository maintainer using GitHub priva
 
 ## Device edition
 
-The public GitHub Pages build uses browser storage without app-level encryption. It never posts your entries to the MCP server. GitHub serves the app files and receives normal hosting request metadata. As with other web apps, scripts running on the same origin can access that origin's browser storage. For stronger isolation use your own dedicated HTTPS origin with a trusted build. Keep local exports private and protect your device with a passcode.
+The public GitHub Pages build uses browser storage without app-level encryption. It never posts your entries to the MCP server. GitHub serves the app files and receives normal hosting request metadata. As with other web apps, scripts running on the same origin can access that origin's browser storage. For stronger isolation use your own dedicated HTTPS origin with a trusted build. Keep unencrypted exports private and protect your device with a passcode. The Device picker rejects exports larger than 10,000,000 bytes. [Verify a restore](docs/iphone.md#back-up-your-log) before clearing the original log.
 
 ## Hosted edition
 
-Read [Sync privacy and permissions](docs/sync.md#what-you-share). The Sync worker depends on the ChatGPT Sites gateway to supply authenticated identity headers and remove untrusted ones. Never expose this worker directly on an origin where callers can set identity headers. The OAuth endpoints delegate read-only MCP access to a signed-in user’s fitness records. The upload endpoint accepts a separate write token. Provider and operator access, hosting quotas and retention limits apply.
+Read [Sync privacy and permissions](docs/sync.md#what-you-share). The Sync worker depends on the ChatGPT Sites gateway to supply authenticated identity headers and remove untrusted ones. Never expose this worker directly on an origin where callers can set identity headers.
+
+The [hosted consent screen](sync/auth.js#L73-L79) has two choices. Neither creates a read-only grant.
+
+- **Allow read and logging** [issues a `coach_full` grant](sync/auth.js#L310-L318) on code exchange even when the client requested only `scope=read`. The assistant can read the log, record meals, weight and workouts, and change goals and your time zone without another approval.
+- **Cancel** [returns `access_denied`](sync/auth.js#L256-L261) without an authorization code or a new grant.
+
+Existing read-only tokens retain their permissions. The upload endpoint accepts a separate write token. Provider and operator access, hosting quotas and retention limits apply.
 
 ## Hosted check-ins
 
-Direct chat logging is disabled by default. Only a signed-in owner can opt in for a specific logging connection when reviewing its temporary draft. The server checks that permission on each direct write. Revoking a connection invalidates its access. A replacement connection requires separate approval. Do not put access tokens, phone numbers or medical details in message triggers. Use a trusted sender and a distinct phrase. A matching message may start an upload even if received unintentionally.
+Direct daily check-ins are off by default. The separate opt-in applies only to saving these check-ins without browser review. The signed-in owner can enable it for one connection while reviewing a draft. The server checks that permission on each direct daily check-in. Revoking a connection invalidates its access. A replacement connection requires separate approval. Do not put access tokens, phone numbers or medical details in message triggers. Use a trusted sender and a distinct phrase. A matching message may start an upload even if received unintentionally.
 
 The browser import worker is denied network access. The check-in form submits structured measurements. Keep screenshots private unless you choose to share them with your assistant. Do not send an export file to an AI provider.
 
