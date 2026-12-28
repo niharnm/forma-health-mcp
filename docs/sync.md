@@ -11,9 +11,14 @@ Copy the [MCP link](https://forma-health-sync.roamingbluff64.chatgpt.site/api/mc
 **The hosted OAuth screen has no read-only option.**
 
 - **Allow read and logging** grants read and coaching access even if the client requests only `scope=read`. The assistant can immediately log meals, weight and workouts and change goals and your time zone. Only saving daily check-ins without browser review requires a separate opt-in for that connection.
-- **Cancel** returns `access_denied` to the assistant and creates no grant. To share selected information without granting access, review and copy a **Coach brief** instead.
+- **Cancel** returns `access_denied` to the assistant and creates no grant.
 
-After the token exchange, the dashboard shows the authorized callback domain. **Manage access** lists grants and lets you revoke them. A connection means the assistant obtained access. Health uploads and check-ins have their own timestamps. Manual token creation is under **Connections → Advanced**.
+After the token exchange, the dashboard shows the authorized callback domain. **Manage access** lists grants and lets you revoke them. A connection means the assistant obtained access. Health uploads and check-ins have their own timestamps.
+
+### Share without granting write access
+
+- **Live reads.** If your client supports private headers, open **Connections → Advanced · tokens and manual setup**. Enter a connection name, select **read** and choose **Create token**. Set the private `Authorization` header to `Bearer YOUR_READ_TOKEN` in the client. This grants access to all six [read tools](#what-you-share). Never paste the token into chat or use your Apple Health upload token here.
+- **One-time snapshot.** Open **Coach brief**, review the text and paste only what you want to share. Copying a brief grants no ongoing access to your log.
 
 ### Ask for one focused read
 
@@ -109,7 +114,7 @@ https://forma-health-sync.roamingbluff64.chatgpt.site/api/mcp
 ```
 
 - **[ChatGPT](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)** and **[Claude](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)**. Sign in to Forma Sync in the browser first. Add a custom connector or app with the URL above and OAuth dynamic registration. Verify the callback domain shown on the consent screen before approving. If prompted to sign in, keep the window open. After account login, review the Forma consent screen and select **Allow read and logging**. Wait for the assistant to finish connecting. Enable the connector in your conversation.
-- **Grok Bot and other clients**. Where the client exposes remote MCP with OAuth, use the same flow. If you landed on the dashboard or an old link expired, close that tab and retry the existing connector from Grok Bot. Sign in, choose **Allow read and logging**, then wait for the callback at `www.cursor.com` to finish. Opening the dashboard directly does not initiate a connection. Grok Bot [registers the Cursor callback set](https://forum.cursor.com/t/grok-bot-custom-mcp-oauth-fails-before-sign-in-redirect-uri-not-allowed/171877). Only approve a domain you recognize for a flow you started. For clients with custom headers, create a named **read** token at the bottom of Connections. Put `Bearer YOUR_READ_TOKEN` in the Authorization header in the client's private configuration. Never use your Apple Health token for this.
+- **Grok Bot and other clients**. Where the client exposes remote MCP with OAuth, use the same flow. If you landed on the dashboard or an old link expired, close that tab and retry the existing connector from Grok Bot. Sign in, choose **Allow read and logging**, then wait for the callback at `www.cursor.com` to finish. Opening the dashboard directly does not initiate a connection. Grok Bot [registers the Cursor callback set](https://forum.cursor.com/t/grok-bot-custom-mcp-oauth-fails-before-sign-in-redirect-uri-not-allowed/171877). Only approve a domain you recognize for a flow you started. For read-only alternatives, see [Share without granting write access](#share-without-granting-write-access).
 - **Without custom connectors**, use Coach brief and copy the reviewed summary. Availability depends on the assistant, plan and workspace policies.
 
 Ask your assistant to call `get_day` with `view=week` for a compact check-in. Use `get_coach_brief` for a detailed review. Check one measurement against the dashboard. Other tools are `get_day`, `get_trends`, `get_daily_metrics`, `get_workouts` and `get_strength_history`.

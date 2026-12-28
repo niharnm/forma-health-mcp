@@ -26,6 +26,8 @@ Records live in IndexedDB in the current browser or installed app. Use **Setting
 
 **Check the file size.** Device can export more than 10,000,000 bytes. The file picker rejects files over that limit, even in an empty profile.
 
+**Restoring changes attribution.** Device keeps active values but discards the original record IDs, authors and sources. It rebuilds IDs, so a date-based ID may match while other IDs change. For example, 42 steps from **Health import** still count as 42 steps after restore, but Activity credits **You**. Keep the original export secure if you need to know where entries came from.
+
 **Verify the restore before clearing the original log.** Open Forma in a separate browser profile with an empty log. In the footer, select **Import & share → Choose JSON file** and choose your saved `forma.json`. Reload Forma and check the restored entries. If the file is too large or any records are missing, keep the original log intact.
 
 ## Bring in Apple Health data

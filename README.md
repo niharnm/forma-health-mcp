@@ -4,9 +4,9 @@ Track strength workouts, meals, water, weight and daily goals from your phone or
 
 **[Open Forma in your browser](https://niharnm.github.io/forma-health-mcp/)** · [Getting started](#getting-started) · [Self-host](#self-host) · [Security](SECURITY.md) · [Contribute](CONTRIBUTING.md) · [MIT license](LICENSE)
 
-![Forma dashboard with synthetic entries showing 8,432 steps, 1.8 L of water and a daily meal log](docs/dashboard.webp)
+![Earlier Forma dashboard with synthetic entries showing 8,432 steps, 1.8 L of water and a daily meal log](docs/dashboard.webp)
 
-*The screenshot uses [sample records](server.js#L423-L476). Your log starts empty.*
+*The dashboard and [mobile screenshot](docs/phone.webp) show an earlier version of Forma with [sample records](server.js#L423-L476). Your log starts empty.*
 
 ## Getting started
 
@@ -76,6 +76,8 @@ For a live connection, check whether your client and account support remote MCP.
 
 **Hosted OAuth has no read-only button.** Even if the client requests only `scope=read`, **Allow read and logging** grants six read tools and eight coaching tools. The assistant can immediately log meals, weight and workouts, set goals and change your time zone. The separate opt-in applies only to daily check-ins saved without browser review. **Cancel** denies the request and creates no grant.
 
+For read-only access to Sync, use a [named read token](docs/sync.md#share-without-granting-write-access) if your client supports private Authorization headers. To share a one-time snapshot without connecting a client, review and copy a **Coach brief**.
+
 Verify the callback domain before approval. The tests use the MCP SDK and a simulated OAuth client. Vendor apps and iPhone automations need separate verification.
 
 > “Look at my last two weeks of workouts and sleep. Which lifts progressed? What data is missing? Suggest a session for tomorrow that fits my goals.”
@@ -90,7 +92,7 @@ Verify the callback domain before approval. The tests use the MCP SDK and a simu
 - Set weekday targets and override individual dates. Importing the same measurements twice leaves the log unchanged.
 - See the last successful import per connection and the most recent date received.
 
-[All 24 MCP tools and permissions](docs/connect.md) · [Mobile screenshot](docs/phone.webp) · [Design research](docs/research.md)
+[All 24 MCP tools and permissions](docs/connect.md) · [Design research](docs/research.md)
 
 ## Privacy and limits
 
