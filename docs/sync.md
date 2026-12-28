@@ -6,7 +6,9 @@ Sign in with ChatGPT on the dashboard. This identifies your account even if you 
 
 ## Connect your assistant first
 
-Copy the [MCP link](https://forma-health-sync.roamingbluff64.chatgpt.site/api/mcp) from Forma and paste it into a remote MCP connector using OAuth. Opening the URL directly in a browser takes you to Forma. Launch authorization from the assistant. If you already have a session, verify the callback domain and tap **Allow read and logging**. Otherwise sign in first. Cancel returns you to your assistant without granting access.
+**Check permissions before approving.** Hosted OAuth combines reading and logging in one approval. Cancel if you want read-only access. You can review and copy a **Coach brief** instead. Direct check-ins still require a separate opt-in for that connection.
+
+Copy the [MCP link](https://forma-health-sync.roamingbluff64.chatgpt.site/api/mcp) from Forma and paste it into a remote MCP connector using OAuth. Launch authorization from the assistant. A direct request to the endpoint may return an authentication error. If you already have a session, verify the callback domain and tap **Allow read and logging**. Otherwise sign in first. Cancel returns you to your assistant without granting access.
 
 After the token exchange, the dashboard shows the authorized callback domain. **Manage access** lists grants and lets you revoke them. A connection means the assistant obtained access. Health uploads and check-ins have their own timestamps. Manual token creation is under **Connections → Advanced**.
 
@@ -120,7 +122,7 @@ Upgrade existing Shortcuts using the [rolling three-day recipe](apple-health.md#
 - Ask for `get_daily_metrics` with a date or inclusive from/to (up to 366 days, default seven ending today). It returns a days array with steps, active_calories (kcal), sleep (hours), resting_hr (bpm), hrv (ms) and weight (kg). Unknown measurements are null. Zero is a measurement.
 - Compare account and per-day `last_synced_at`. A null day stamp means no retained receipt for that day, including older imports made before this feature. Forma keeps the 366 most recent dates. The server sees successful uploads only. Check received_fields and missing_fields for the latest upload, even if earlier or manual values remain. Chat writes never advance the sync time.
 - Ask for `get_trends` with an end date in `to`. Its seven_day summary includes averages, counts of measured days and logged workouts. Both trends and daily metrics now return an object with a days array. Update clients that previously consumed bare arrays.
-- For optional writes, reconnect with OAuth and choose **Allow read and logging**. Refresh the assistant’s tools. Clients supporting private headers can use a separate **Full coach** token from Connections. Revoke unused grants. Existing read tokens stay read-only.
+- To add logging to an existing read-only connection, reconnect with OAuth and choose **Allow read and logging**. Refresh the assistant’s tools. Clients supporting private headers can use a separate **Full coach** token from Connections. Revoke unused grants. Existing read tokens stay read-only.
 - Use `log_weight` with weight and unit (lb or kg). For `log_workout` or `log_strength_session`, supply name, minutes and optional exercises. For example, an exercise can be `{"name":"Row","sets":[{"count":3,"reps":8,"weight":40,"unit":"lb"}]}`. Supply local date and time or an offset timestamp. The timezone argument overrides the saved zone. Storage uses kg.
 - Use `set_goals` with steps, protein, carbs, fat, kcal or water. Only supplied targets change. Omit date for recurring defaults. Weekday rules take priority over defaults and date-specific goals take priority over both. These tools update Forma only.
 

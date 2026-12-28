@@ -1,6 +1,16 @@
-# Install Forma on your phone
+# Use Forma on Android, iPhone or desktop
 
 Open [Forma](https://niharnm.github.io/forma-health-mcp/) over Wi-Fi or cellular once. The device edition runs in your browser. There is no signup, app store download or subscription.
+
+If you install Forma, open the installed app online once before logging. Keep using the same browser profile or installed app for that log.
+
+## Android
+
+Open Forma in a regular browser tab. If available, choose **Install app** or **Add to Home screen** from the browser menu. These instructions use the web app.
+
+## Desktop
+
+Bookmark Forma in a regular browser window. Use **Log entry** to add a meal, a workout or water. Reopen the bookmark in the same profile to check the entry.
 
 ## iPhone
 
@@ -8,11 +18,13 @@ Open [Forma](https://niharnm.github.io/forma-health-mcp/) over Wi-Fi or cellular
 2. Choose **Add to Home Screen**. If hidden, use Edit Actions. Enable **Open as Web App** if offered and tap **Add**.
 3. Launch Forma from the new icon while online once so the app can cache its files. Install before logging because Safari and the installed app can have separate storage.
 
-[Apple's instructions](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios) · On Android, use the browser's **Install app** or **Add to Home screen** action.
+[Apple's instructions](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios)
 
 ## Back up your log
 
-Records live in IndexedDB in the current browser or installed app. Use **Settings → Export active records** regularly. Store the JSON securely. It includes notes and memories, excludes deleted records and undo history, and is unencrypted. Restore the file from **Import data** in an empty installation. Clearing website data, removing the app, private browsing or storage pressure can erase local records. There is no server recovery.
+Records live in IndexedDB in the current browser or installed app. Use **Settings → Export active records (.json)** regularly. Store the JSON securely. It includes notes and memories, excludes deleted records and undo history, and is unencrypted. Clearing website data, removing the app, private browsing or storage pressure can erase local records. There is no server recovery.
+
+To restore a backup, use a fresh installation or a separate browser profile with an empty log. In the footer, select **Import & share → Choose JSON file** and select your saved `forma.json`. Check the restored entries before relying on the copy. Keep your original log intact.
 
 ## Bring in Apple Health data
 
@@ -21,7 +33,7 @@ This web app cannot read HealthKit directly. You can enter daily metrics manuall
 1. In Shortcuts use **Current Date → Format Date** with custom format `yyyy-MM-dd`. Name the result Day.
 2. **Find Health Samples** for Steps from today. Choose one source to avoid double counting. Use **Calculate Statistics → Sum** and round the result to a whole number. Skip days without samples.
 3. Use **Dictionary** with a Text key `date` set to Day and a Number key `steps` set to the sum. Use **Get Text from Input** on the dictionary, then **Set Name** to `forma-day.json` and **Save File** to Files.
-4. In Forma, tap **Import data → Choose JSON file**. Check the result against Health. Matching daily fields are updated. Undo changes from Activity.
+4. In Forma, tap **Import & share → Choose JSON file**. Check the result against Health. Matching daily fields are updated. Undo changes from Activity.
 
 A single day's file can include extra values. Sleep uses hours, HRV milliseconds and weight kilograms. Omit unknown values.
 

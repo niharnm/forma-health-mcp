@@ -16,7 +16,7 @@ The public GitHub Pages build uses browser storage without app-level encryption.
 
 ## Hosted edition
 
-Read [Sync privacy and permissions](docs/sync.md#what-you-share). The Sync worker depends on the ChatGPT Sites gateway to supply authenticated identity headers and remove untrusted ones. Never expose this worker directly on an origin where callers can set identity headers. The OAuth endpoints delegate read-only MCP access to a signed-in user’s fitness records. The upload endpoint accepts a separate write token. Provider and operator access, hosting quotas and retention limits apply.
+Read [Sync privacy and permissions](docs/sync.md#what-you-share). The Sync worker depends on the ChatGPT Sites gateway to supply authenticated identity headers and remove untrusted ones. Never expose this worker directly on an origin where callers can set identity headers. The [hosted consent screen](sync/auth.js#L73-L79) offers **Allow read and logging** or **Cancel**. Approval [grants coaching access](sync/auth.js#L310-L318), including writes to meals, workouts, weight, goals and timezone. Cancel if you want read-only access. Existing read-only tokens retain their permissions. The upload endpoint accepts a separate write token. Provider and operator access, hosting quotas and retention limits apply.
 
 ## Hosted check-ins
 

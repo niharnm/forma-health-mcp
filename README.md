@@ -1,38 +1,35 @@
-# Forma · Apple Health MCP server for AI fitness coaching
+# Forma · Open-source fitness tracker
 
-**Use the AI you already have as your fitness coach.** Send daily readings from Apple Health, log workouts and meals, and let an assistant you choose read your training history across chats.
+Track strength workouts, meals, water, weight and daily goals from your phone or computer. The Device web app works offline after the first load. You can use it without an account, Apple Health or an AI assistant.
 
-**[Open Forma Sync](https://forma-health-sync.roamingbluff64.chatgpt.site/)** · [Quick check-in](https://forma-health-sync.roamingbluff64.chatgpt.site/check-in) · [Import Health](https://forma-health-sync.roamingbluff64.chatgpt.site/import-health) · [Automatic updates](https://forma-health-sync.roamingbluff64.chatgpt.site/automate) · [Connect your AI](docs/sync.md) · [Use offline](https://niharnm.github.io/forma-health-mcp/) · [Install on iPhone](docs/iphone.md)
+**[Open Forma in your browser](https://niharnm.github.io/forma-health-mcp/)** · [Getting started](#getting-started) · [Self-host](#self-host) · [Security](SECURITY.md) · [Contribute](CONTRIBUTING.md) · [MIT license](LICENSE)
 
-[Download the latest release](https://github.com/niharnm/forma-health-mcp/releases/latest) for the offline web build, signed Shortcut template and iPhone Xcode project. The iPhone project requires local Apple signing. To get started without Xcode, use [Forma Sync](https://forma-health-sync.roamingbluff64.chatgpt.site/) and add its MCP link in your assistant.
+![Forma dashboard with synthetic entries showing 8,432 steps, 1.8 L of water and a daily meal log](docs/dashboard.webp)
 
-| Edition | Best for | Where records live |
-| --- | --- | --- |
-| [Forma Sync](docs/sync.md) | Browser check-ins, reviewed Apple Health imports and scheduled Shortcut uploads. Six read tools and eight optional coaching tools. | Hosted beta, sign in with ChatGPT |
-| [Native iPhone companion](ios/README.md) | HealthKit background updates, selected readings and workouts without Shortcuts | Developer build, requires Apple signing |
-| [Device](docs/iphone.md) | Offline logging, file imports and manual coach briefs | Your browser or installed app |
-| [Self-hosted](#self-host) | Full control and 24 tools including writes | Your SQLite database |
+*The screenshot uses [sample records](server.js#L423-L476). Your log starts empty.*
 
-The hosted service uses `https://forma-health-sync.roamingbluff64.chatgpt.site/api/mcp`. Each person authorizes their own assistant and chooses which Health topics to share. Device records stay local unless you explicitly import a backup. [Hosted privacy details](https://forma-health-sync.roamingbluff64.chatgpt.site/privacy)
+## Getting started
 
-[Apple Health setup](docs/apple-health.md) · [Connect your AI](docs/connect.md) · [MCP performance](docs/mcp-performance.md) · [Self-host](#self-host) · [Security](SECURITY.md) · [MIT license](LICENSE)
+Open the app online first. If you plan to install it, do that before logging and open the installed app online once. The browser and installed app can have separate storage.
 
-![Forma showing sample steps, sleep, HRV, body weight, hydration and nutrition](docs/dashboard.webp)
-
-> “Look at my last two weeks of workouts and sleep. Which lifts progressed? What data is missing? Suggest a session for tomorrow that fits my goals.”
-
-Forma stores the records. Your assistant handles coaching. There is no model subscription or AI API key required by Forma. Your assistant and hosting provider may have their own fees.
-
-## Pick your client
-
-| Client | How to connect |
+| Device | Where to start |
 | --- | --- |
-| ChatGPT and Claude | Add the HTTPS MCP URL (`/api/mcp` on Sync, `/mcp` on self-hosted) as a custom connector using OAuth, where supported. Review the domain before approving the requested permissions. |
-| Grok Bot, Grok and other agents | Use a remote MCP tool with OAuth or a Bearer header where your client supports it. See the [client guide](docs/connect.md) for xAI API setup. |
-| Any chat app | Select **Coach brief**, review seven days of data and paste it into a conversation. |
-| Apple Health | Run an iPhone Shortcut that sends selected daily totals to `/ingest`. No Apple ID or full Health export needed. |
+| Android | Use the web app in your browser. If the browser offers **Install app** or **Add to Home screen**, you can use that shortcut. |
+| iPhone | Use Safari. To install, tap **Share → Add to Home Screen**, enable **Open as Web App** if shown, then tap **Add**. |
+| Desktop | Open the app in a regular browser window. Bookmark it and return in the same browser profile. |
 
-Compatibility depends on your client, account and admin settings. The test suite uses the official MCP SDK and a simulated OAuth client. Vendor apps and real iPhone automations need separate verification.
+Try **Log entry → Water**, enter the amount in milliliters and choose **Save**. Reopen Forma in the same place and check your daily log.
+
+**Keep a separate backup.** Device stores records in this browser or installed app. Clearing site data, uninstalling the app or losing the device can erase your log. There is no server recovery. Use **Settings → Export active records (.json)** regularly. The file is unencrypted and excludes deleted records and undo history. [Installation and restore instructions](docs/iphone.md)
+
+## Optional Apple Health imports
+
+- **Device** accepts [daily JSON files from an iPhone Shortcut](docs/iphone.md#bring-in-apple-health-data). You choose each file to import.
+- **[Forma Sync](https://forma-health-sync.roamingbluff64.chatgpt.site/)** is a hosted beta. Choose which Health topics to share. Sign in with ChatGPT for [quick check-ins](https://forma-health-sync.roamingbluff64.chatgpt.site/check-in), [reviewed imports](https://forma-health-sync.roamingbluff64.chatgpt.site/import-health) or [scheduled Shortcut uploads](https://forma-health-sync.roamingbluff64.chatgpt.site/automate). Device and Sync keep separate logs. [Importing a Device backup](docs/sync.md#bring-existing-logs) copies records once. Keep your own exports for recovery. [Hosted privacy details](https://forma-health-sync.roamingbluff64.chatgpt.site/privacy)
+- **[Native iPhone companion](ios/README.md)** supports background uploads of selected HealthKit readings and workouts to Sync without Shortcuts. It requires Xcode and local Apple signing.
+- **Self-hosted** installations can receive [selected daily totals from a Shortcut](docs/apple-health.md) at `/ingest` without sending an Apple ID or full export.
+
+[Latest release](https://github.com/niharnm/forma-health-mcp/releases/latest) · Offline web build, signed Shortcut template, unsigned iPhone source project and checksums.
 
 ## Self-host
 
@@ -64,7 +61,24 @@ For a remote installation use HTTPS, set `PUBLIC_URL` to the exact public origin
 | PUBLIC_URL | Railway public domain or http://localhost:PORT |
 | DEMO | Disabled. Enable only for isolated test data. |
 
-## What your coach can do on the self-hosted edition
+## Optional assistants and MCP
+
+For any chat app, choose **Coach brief**, review seven days of records and paste only what you want to share. Your assistant handles coaching. Forma requires no AI API key or model subscription. Assistant and hosting providers may charge fees.
+
+For a live connection, check whether your client and account support remote MCP. ChatGPT and Claude may require workspace approval. For Grok Bot, Grok and other clients, see the [OAuth and Bearer token instructions](docs/connect.md).
+
+| Edition | Connection and permissions |
+| --- | --- |
+| [Hosted Sync](docs/sync.md) | Use `https://forma-health-sync.roamingbluff64.chatgpt.site/api/mcp`. Full coaching access includes six read tools and eight coaching tools. The consent screen offers **Allow read and logging** or **Cancel**. Cancel if you only want to grant read access. Review [what you share](docs/sync.md#what-you-share) first. |
+| [Self-hosted](docs/connect.md) | Use your HTTPS origin with `/mcp`. OAuth grants read access. Separate tokens can grant specific write permissions. |
+
+Verify the callback domain before approval. The tests use the MCP SDK and a simulated OAuth client. Vendor apps and iPhone automations need separate verification.
+
+> “Look at my last two weeks of workouts and sleep. Which lifts progressed? What data is missing? Suggest a session for tomorrow that fits my goals.”
+
+[Focused Sync queries and benchmarks](docs/mcp-performance.md)
+
+### What your coach can do on the self-hosted edition
 
 - Read a dated summary with exercise sets and missing days. Look up workouts, nutrition, metrics and goals.
 - Track preferences and constraints across chats. Forgotten facts are blocked from automatic re-entry by normalized exact match.
@@ -76,8 +90,8 @@ For a remote installation use HTTPS, set `PUBLIC_URL` to the exact public origin
 
 ## Privacy and limits
 
-The host controls the database. SQLite files and exports contain sensitive data in plain text. Read access includes notes and historical values, including forgotten entries. Use Coach brief for selective sharing. **Never publish real exports, tokens or database files.** This is a personal project without medical certification, account recovery or automatic cloud backups. Review the [threat model](SECURITY.md) before using it.
+On a self-hosted installation, the operator controls the database. SQLite files and exports contain sensitive data in plain text. Read access includes notes and historical values, including forgotten entries. Use Coach brief for selective sharing. **Never publish real exports, tokens or database files.** This is a personal project without medical certification, account recovery or automatic cloud backups. Review the [threat model](SECURITY.md) before using it.
 
-## Development
+## Development and contributions
 
 Start a separate test instance with `DB_PATH=:memory: npm start` after building, then run `npm test` in another terminal. Tests create disposable workspaces. See [contributing](CONTRIBUTING.md) for browser checks and project structure.
